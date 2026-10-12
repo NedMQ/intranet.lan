@@ -1,7 +1,5 @@
 # Cabling
 
-Label both ends of every cable. Update this file if reality differs from the plan.
-
 | # | From | Port | To | Port | Mode | Notes |
 |---|---|---|---|---|---|---|
 | 1 | Home router | LAN | R1 | Gi0/0 | Routed (WAN) | |
@@ -27,14 +25,4 @@ Label both ends of every cable. Update this file if reality differs from the pla
 
 Single outlet / power strip for now (~300-450 W worst case). UPS planned.
 
-## Device inventory
 
-| Device | Serial | IOS / firmware | License | Notes |
-|---|---|---|---|---|
-| R1 | | | | |
-| R2 | | | | |
-| SW1 | | | | |
-| SW2 | | | | |
-| Node 1 | | | - | |
-| Node 2 | | | - | |
-| Node 3 | | | - | |

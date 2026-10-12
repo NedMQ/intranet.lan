@@ -30,8 +30,3 @@
 | Three nodes | etcd and Proxmox quorum: 3 is the smallest cluster that survives one node failure. |
 | Static management routes kept until OSPF is proven | Prevents locking the Ansible host out during network changes. |
 
-## To verify before building
-
-- [ ] 3650 license level (LAN Base / IP Base / IP Services) - affects routing features.
-- [ ] IOS / IOS-XE versions on all four devices.
-- [ ] 1921 SSH algorithm support with Ansible (may need paramiko / legacy algorithms).
