@@ -60,4 +60,4 @@ HSRP: SW1 active (priority 110, preempt), SW2 standby (priority 100).
 
 ## Internal DNS
 
-- Zone: `intranet.lan` (moves to AD-integrated DNS in phase 4)
+- Zone: `intranet.home.arpa` (moves to AD-integrated DNS in phase 4)
