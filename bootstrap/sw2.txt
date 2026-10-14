@@ -1,0 +1,41 @@
+hostname SW2
+no ip domain lookup
+ip routing
+ip domain name intranet.home.arpa
+vtp mode off
+enable secret <ENABLE_SECRET>
+username admlytdf privilege 15 secret <USER_SECRET>
+no ip http server
+no ip http secure-server
+!
+vlan 10
+ name MGMT
+vlan 999
+ name UNUSED
+!
+interface Loopback0
+ ip address 10.255.255.12 255.255.255.255
+interface GigabitEthernet1/0/21
+ description TRUNK-SW1-G1/0/21
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,999
+ switchport mode trunk
+interface GigabitEthernet1/0/24
+ description P2P-R2-G0/1
+ no switchport
+ ip address 10.255.0.6 255.255.255.252
+interface Vlan10
+ ip address 10.10.10.3 255.255.255.0
+!
+ip route 10.255.255.1 255.255.255.255 10.10.10.2
+ip route 10.255.255.2 255.255.255.255 10.255.0.5
+ip route 10.255.255.11 255.255.255.255 10.10.10.2
+!
+crypto key generate rsa modulus 2048
+ip ssh version 2
+line con 0
+ logging synchronous
+ login local
+line vty 0 15
+ login local
+ transport input ssh

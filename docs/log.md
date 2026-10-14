@@ -38,3 +38,29 @@ Short entries: what was done, what broke, how it was fixed.
   - Check `show version | include register` on every device during bootstrap
     (normal: 0x2102 on IOS, 0x102 on IOS-XE). On the 3650, also check SWITCH_IGNORE_STARTUP_CFG in ROMMON.
   - A ping *from* a device tests its own routes; a ping *through* it tests forwarding.
+
+## 2026-10-14
+
+- SW2: SWITCH_IGNORE_STARTUP_CFG was also set to 1 in ROMMON (same as SW1, likely the same previous owner).
+  Set to 0 before bootstrapping, so the config survives reloads.
+- SW2: bootstrapped (VLAN 10/999, mgmt SVI 10.10.10.3, loopback 10.255.255.12, trunk to SW1 on Gi1/0/21,
+  P2P to R2 on Gi1/0/24, static routes to the other loopbacks, SSHv2, `ip routing` enabled). SSH working.
+- R2: bootstrapped, but SSH failed: it ran IOS 15.3(3)M6, which only offers CBC ciphers.
+  Upgraded to 15.7(3)M to match R1: copied the image R1 → laptop → R2 over TFTP (tftpd-hpa on the laptop),
+  verified MD5 on both ends, set boot order (15.7 first, 15.3 as fallback).
+- R2 couldn't reach the TFTP server: pings from R2 source from its P2P address (10.255.0.5), and SW1 has no
+  route back to that subnet. Fixed with `ip tftp source-interface Loopback0`.
+- R2: locked out after upgrading 15.3(3)M6 → 15.7(3)M; both enable and user passwords rejected.
+  Recovered via ROMMON (break only worked from Windows/PuTTY over the USB console, not Linux cdc_acm).
+  Cause unconfirmed: suspected password hash incompatibility across the upgrade (old config overwritten
+  before it could be checked).
+- R2: SSH keys missing after password recovery (keys aren't restored by `copy startup-config running-config`).
+  Regenerated with `crypto key generate rsa modulus 2048`, saved, and removed the old host key on the laptop
+  with `ssh-keygen -R 10.255.255.2`.
+- SW2: stopped at ROMMON after reload: MANUAL_BOOT had been left enabled from the earlier
+  ROMMON fix. Booted manually, set `no boot manual`, saved.
+- SW2's Vlan10 SVI was up/down: SW1's trunk port (Gi1/0/21) had been shut temporarily to stop log spam
+  and the `no shutdown` was never saved, so it came back shut after SW1's reload. Re-enabled and saved.
+- All four devices bootstrapped and reachable over SSH from the laptop.
+- Lesson: before an IOS upgrade, check `show run | include secret` and test login after the reload
+  while the console is still connected.
