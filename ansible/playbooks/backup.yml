@@ -1,0 +1,13 @@
+# Saves running config of all devices to ansible/backups/
+
+- name: Back up network device configs
+  hosts: all
+  gather_facts: false
+
+  tasks:
+    - name: Back up running config
+      cisco.ios.ios_config:
+        backup: true
+        backup_options:
+          filename: "{{ inventory_hostname }}.cfg"
+          dir_path: "{{ playbook_dir }}/../backups"
