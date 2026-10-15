@@ -25,4 +25,14 @@
 
 Single outlet / power strip for now (~300-450 W worst case). UPS planned.
 
+## Device inventory
 
+| Device | Model | Serial | IOS / firmware | License | Notes |
+|---|---|---|---|---|
+| R1 | CISCO1921/K9 | FGL200326TM | 15.7(3)M | | |
+| R2 | CISCO1921/K9 | FCZ17296290 | 15.7(3)M | | |
+| SW1 | WS-C3650-24TD | FDO1918E15V | 16.12.05b | | |
+| SW2 | WS-C3650-24TD | FDO1936E0EH | 16.12.05b | | |
+| Node 1 | | | - | |
+| Node 2 | | | - | |
+| Node 3 | | | - | |

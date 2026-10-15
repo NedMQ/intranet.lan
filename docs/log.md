@@ -64,3 +64,20 @@ Short entries: what was done, what broke, how it was fixed.
 - All four devices bootstrapped and reachable over SSH from the laptop.
 - Lesson: before an IOS upgrade, check `show run | include secret` and test login after the reload
   while the console is still connected.
+
+## 2026-10-15
+
+- Ansible: installed with pipx on the laptop. Inventory with routers/switches groups, managed via loopback
+  addresses. Shared connection settings in group_vars/all/vars.yml, device password in an encrypted
+  ansible-vault file (group_vars/all/vault.yml).
+- Ansible: connection failed with "no acceptable kex algorithm". paramiko 5.0.0 dropped the SHA-1 key exchange
+  (diffie-hellman-group14-sha1) that the IOS/IOS-XE devices offer. Pinned paramiko to <4 inside the pipx
+  Ansible environment (see ansible/requirements.txt). Connectivity to all four devices working.
+- playbooks/backup.yml: saves the running config of all devices to ansible/backups/ (gitignored, configs
+  contain password hashes), one file per host. Unchanged configs aren't rewritten (checksum compare), so the
+  file timestamp shows the last config change, not the last run.
+- playbooks/facts.yml: gathers minimal facts and prints a one-line summary per device (hostname, model,
+  serial, version).
+- ansible-core warned that top-level fact variables (ansible_net_*) are deprecated and removed in 2.24
+  (INJECT_FACTS_AS_VARS). Switched to ansible_facts['net_*']. The cisco.ios module docs still show the old names.
+- Lessons: module docs only show tasks, not the full play structure.

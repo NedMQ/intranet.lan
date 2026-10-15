@@ -1,0 +1,12 @@
+- name: Gather facts about the network devices
+  hosts: all
+  gather_facts: false
+
+  tasks:
+    - name: Gather minimum device facts
+      cisco.ios.ios_facts:
+        gather_subset: min
+
+    - name: Show device summary
+      ansible.builtin.debug:
+        msg: "{{ ansible_facts['net_hostname'] }} - {{ ansible_facts['net_model'] }} - {{ ansible_facts['net_serialnum'] }} - {{ ansible_facts['net_version'] }}"
