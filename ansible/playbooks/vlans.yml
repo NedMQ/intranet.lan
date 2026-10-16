@@ -1,0 +1,20 @@
+- name: Configure VLANs
+  hosts: switches
+  gather_facts: false
+
+  tasks:
+    - name: Create VLANs
+      cisco.ios.ios_vlans:
+        config:
+          - name: MGMT
+            vlan_id: 10
+          - name: SERVERS
+            vlan_id: 20
+          - name: USERS
+            vlan_id: 30
+          - name: TRANSIT
+            vlan_id: 99
+          - name: UNUSED
+            vlan_id: 999
+        state: merged
+
