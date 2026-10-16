@@ -1,0 +1,12 @@
+- name: Save to startup config
+  hosts: all
+  gather_facts: false
+
+  tasks:
+    - name: Save config if changed
+      cisco.ios.ios_config:
+        save_when: modified
+        diff_ignore_lines:
+          - '^\s*certificate (self-signed|ca) '
+          - '^\s*[0-9A-F ]+$'
+          - '^\s*quit$'
