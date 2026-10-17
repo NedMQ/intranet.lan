@@ -1,0 +1,12 @@
+vlans:
+  - name: MGMT
+    vlan_id: 10
+  - name: SERVERS
+    vlan_id: 20
+  - name: USERS
+    vlan_id: 30
+  - name: TRANSIT
+    vlan_id: 99
+  - name: UNUSED
+    vlan_id: 999
+
