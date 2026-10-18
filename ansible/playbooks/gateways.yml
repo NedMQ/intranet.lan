@@ -1,0 +1,16 @@
+- name: Configure gateways
+  hosts: switches
+  gather_facts: false
+  serial: 1
+  order: reverse_inventory
+
+  tasks:
+    - name: Configure svi interfaces
+      cisco.ios.ios_l3_interfaces:
+        config: "{{ svi_interfaces }}"
+        state: merged
+
+    - name: Configure HSRP
+      cisco.ios.ios_hsrp_interfaces:
+        config: "{{ hsrp_interfaces }}"
+        state: merged

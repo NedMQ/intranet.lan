@@ -1,0 +1,39 @@
+svi_interfaces:
+  - name: Vlan10
+    ipv4:
+      - address: 10.10.10.2/24
+  - name: Vlan20
+    ipv4:
+      - address: 10.10.20.2/24
+  - name: Vlan30
+    ipv4:
+      - address: 10.10.30.2/24
+  - name: Vlan99
+    ipv4:
+      - address: 10.10.99.2/29
+
+hsrp_interfaces:
+  - name: Vlan10
+    standby_options:
+      - group_no: 10
+        ip:
+          - virtual_ip: 10.10.10.1
+        preempt:
+          enabled: true
+        priority: 110
+  - name: Vlan20
+    standby_options:
+      - group_no: 20
+        ip:
+          - virtual_ip: 10.10.20.1
+        preempt:
+          enabled: true
+        priority: 110
+  - name: Vlan30
+    standby_options:
+      - group_no: 30
+        ip:
+          - virtual_ip: 10.10.30.1
+        preempt:
+          enabled: true
+        priority: 110

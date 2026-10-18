@@ -20,3 +20,4 @@ lag_interfaces:
         mode: active
       - member: GigabitEthernet1/0/21
         mode: active
+
