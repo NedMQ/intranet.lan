@@ -1,0 +1,16 @@
+- name: Configure etherchannel
+  hosts: switches
+  gather_facts: false
+  serial: 1
+  order: reverse_inventory
+
+  tasks:
+    - name: Configure trunks
+      cisco.ios.ios_l2_interfaces:
+        config: "{{ trunk_interfaces }}"
+        state: merged
+
+    - name: Add members to etherchannel
+      cisco.ios.ios_lag_interfaces:
+        config: "{{ lag_interfaces }}"
+        state: merged

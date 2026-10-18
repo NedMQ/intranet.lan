@@ -1,0 +1,22 @@
+trunk_defaults: &trunk
+  mode: trunk
+  trunk:
+    allowed_vlans: ['10','20','30','99','999']
+    native_vlan: 999
+  nonegotiate: true
+
+trunk_interfaces:
+  - name: GigabitEthernet1/0/21
+    <<: *trunk
+  - name: GigabitEthernet1/0/22
+    <<: *trunk
+  - name: Port-channel1
+    <<: *trunk
+
+lag_interfaces:
+  - name: Port-channel1
+    members:
+      - member: GigabitEthernet1/0/22
+        mode: active
+      - member: GigabitEthernet1/0/21
+        mode: active
