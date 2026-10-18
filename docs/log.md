@@ -114,3 +114,20 @@ Short entries: what was done, what broke, how it was fixed.
   - Build a new bundle on a spare link before moving the live one into it.
   - `serial` only stops on a failed task, not on a change that applies fine but breaks something. Use `--limit`
     to pause and verify by hand between devices.
+
+## 2026-10-18
+
+- Ansible: playbooks/gateways.yml configures the SVIs (ios_l3_interfaces) and HSRP (ios_hsrp_interfaces) on both
+  switches. Per-switch data in host_vars/sw1.yml and host_vars/sw2.yml under the same variable names
+  (svi_interfaces, hsrp_interfaces), so one playbook serves both switches.
+- SVIs: Vlan20, Vlan30 and Vlan99 added (.2 on SW1, .3 on SW2); Vlan10 already existed and was left untouched.
+- HSRP on VLANs 10, 20 and 30: group number = VLAN ID, virtual IP .1, preempt on both switches,
+  SW1 priority 110 (active), SW2 priority 100 (standby). No HSRP on VLAN 99 (transit only, no hosts).
+- Checked the data with `state: rendered` (the full command translation, without comparing against the device)
+  before `--check -v` (only the commands that would actually change). Run SW2 first, then SW1.
+- HSRP failover test: continuous ping from the laptop to the VIP 10.10.10.1, lowered SW1's Vlan10 priority to 90.
+  SW2 took over as active, then SW1 preempted back after restoring 110. 0 packets lost.
+- Lessons:
+  - host_vars replace group_vars for the same variable, they don't merge. Per-host data goes entirely in host_vars.
+  - Use the same variable name in every host's file, not the host's name in the variable.
+  - `state: rendered` checks the data format; `--check` shows the real impact on the device.
