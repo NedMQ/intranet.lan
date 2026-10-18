@@ -81,3 +81,36 @@ Short entries: what was done, what broke, how it was fixed.
 - ansible-core warned that top-level fact variables (ansible_net_*) are deprecated and removed in 2.24
   (INJECT_FACTS_AS_VARS). Switched to ansible_facts['net_*']. The cisco.ios module docs still show the old names.
 - Lessons: module docs only show tasks, not the full play structure.
+
+## 2026-10-16
+
+- Ansible: playbooks/vlans.yml creates VLANs 10, 20, 30, 99 and 999 on both switches (ios_vlans, state: merged).
+  Explored the module's data format first with an ad-hoc `state=gathered`. Checked the generated commands with
+  `--check -v` before the real run. Re-run reports ok.
+- playbooks/save.yml: copies running-config to startup only if they differ (save_when: modified). It reported
+  changed on every run: on IOS-XE, running-config shows certificates in full, while startup-config only
+  references the certificate files in NVRAM, so the two never match. Found with
+  `show archive config differences nvram:startup-config system:running-config`. Fixed with diff_ignore_lines
+  for the certificate, hex and quit lines.
+- VLAN list moved to group_vars/switches/vlans.yml; the playbook now uses `config: "{{ vlans }}"`.
+  Re-run reports ok, so the data moved over unchanged.
+- Lessons:
+  - Resource modules only change running-config. Saving is a separate, deliberate step after verifying.
+  - `state: gathered` shows the exact data format a resource module expects.
+
+## 2026-10-17
+
+- Ansible: playbooks/ethchannel.yml configures Po1 (LACP) between the switches on Gi1/0/21-22. Trunk settings
+  (native VLAN 999, allowed 10,20,30,99,999, nonegotiate) defined once with a YAML anchor in
+  group_vars/switches/interfaces.yml and applied to both members and Po1 (ios_l2_interfaces). Channel membership
+  via ios_lag_interfaces.
+- Run with `serial: 1` and `order: reverse_inventory`, and split with `--limit sw2` then `--limit sw1`,
+  so SW2 (reached through SW1) was changed and verified first.
+- Built Po1 on the spare link (Gi1/0/22) first and verified it (SU)/(P), then moved Gi1/0/21 (the management
+  link) into the bundle. Trunk VLANs were extended with `allowed vlan add`, so VLAN 10 never dropped.
+- Failover test: continuous ping from the laptop to SW2's loopback while shutting Gi1/0/22 on SW1. 0 packets lost.
+- Lessons:
+  - Configure the far side first when the management path runs through the near side.
+  - Build a new bundle on a spare link before moving the live one into it.
+  - `serial` only stops on a failed task, not on a change that applies fine but breaks something. Use `--limit`
+    to pause and verify by hand between devices.
