@@ -131,3 +131,24 @@ Short entries: what was done, what broke, how it was fixed.
   - host_vars replace group_vars for the same variable, they don't merge. Per-host data goes entirely in host_vars.
   - Use the same variable name in every host's file, not the host's name in the variable.
   - `state: rendered` checks the data format; `--check` shows the real impact on the device.
+
+## 2026-10-19
+
+- Ansible: playbooks/ospf.yml configures OSPFv2 on all four devices (ios_ospfv2 for the process,
+  ios_ospf_interfaces for the interfaces). Single area 0, process 10, router ID set explicitly to each
+  device's loopback.
+- `passive-interface default`, with exceptions only on the neighbor-facing links: Gi0/1 on R1/R2, Gi1/0/24 and
+  Vlan99 on the switches. Network type point-to-point on those links (no DR/BDR election).
+  Loopbacks and SVIs 10/20/30 are advertised but stay passive.
+- Interfaces join OSPF per interface (`ip ospf 10 area 0`) instead of `network` statements.
+- Found the modules' data format with `state: parsed` (IOS config text → module data).
+- The process task reported changed on every run and only sent a bare `router ospf 10`: an area with no
+  options never appears in the IOS config, so the `areas` entry for area 0 never matched. Removed it,
+  since area membership comes from the interfaces. Re-run reports ok on all four devices.
+- Verified: OSPF neighbors FULL, routes learned via OSPF. Static routes still in place (AD 1 beats OSPF's 110);
+  removing them is the next step. Saved and backed up.
+- Lessons:
+  - `state: parsed` turns known IOS commands into the module's data structure.
+  - In `ansible-doc`, `type` and `elements` are more reliable than the descriptions for working out
+    whether something is a list.
+  - Data that has no CLI equivalent on the device breaks idempotency.
