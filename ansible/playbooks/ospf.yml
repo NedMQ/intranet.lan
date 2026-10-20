@@ -1,0 +1,16 @@
+- name: Configure ospf
+  gather_facts: false
+  hosts: all
+  order: reverse_inventory
+  serial: 1
+
+  tasks:
+    - name: Configure ospf process
+      cisco.ios.ios_ospfv2:
+        config: "{{ ospf_config }}"
+        state: merged
+
+    - name: Configure ospf interfaces
+      cisco.ios.ios_ospf_interfaces:
+        config: "{{ ospf_interfaces }}"
+        state: merged
