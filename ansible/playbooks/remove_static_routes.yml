@@ -1,0 +1,10 @@
+- name: Remove bootstrap static routes
+  gather_facts: false
+  hosts: all
+  serial: 1
+
+  tasks:
+    - name: Delete static routes
+      cisco.ios.ios_static_routes:
+        config: "{{ delete_static_routes }}"
+        state: deleted

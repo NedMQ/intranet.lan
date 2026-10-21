@@ -97,3 +97,16 @@ ospf_interfaces:
         network:
           point_to_point: true
 
+delete_static_routes:
+  - address_families:
+    - afi: ipv4
+      routes:
+      - dest: 10.255.255.1/32
+        next_hops:
+          - forward_router_address: 10.255.0.1
+      - dest: 10.255.255.2/32
+        next_hops:
+          - forward_router_address: 10.10.10.3
+      - dest: 10.255.255.12/32
+        next_hops:
+          - forward_router_address: 10.10.10.3
