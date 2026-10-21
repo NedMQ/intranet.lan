@@ -152,3 +152,29 @@ Short entries: what was done, what broke, how it was fixed.
   - In `ansible-doc`, `type` and `elements` are more reliable than the descriptions for working out
     whether something is a list.
   - Data that has no CLI equivalent on the device breaks idempotency.
+
+## 2026-10-21
+
+- Ansible: playbooks/remove_static_routes.yml removed the bootstrap static routes from all four devices
+  (ios_static_routes, state: deleted). Routing now runs on OSPF only.
+- Built each device's delete list from an ad-hoc `state=gathered` on that device.
+- Checked with `--check -v` by counting the `no ip route` commands per device (R1 4, R2 4, SW1 3, SW2 3), then applied
+  one device at a time: R2, SW2, R1, SW1 last, since all management traffic passes through SW1.
+  After each one, `show ip route` showed the prefixes as O instead of S, and SSH stayed up.
+- Prepared WAN, NAT and default-route data for R1/R2 (not applied yet, Gi0/0 not cabled to the home router):
+  - Gi0/0 static 192.168.0.11 (R1) / .12 (R2), outside the home router's DHCP pool (.100 and up).
+  - Default route fully specified (`0.0.0.0/0 GigabitEthernet0/0 192.168.0.1`), so it drops cleanly when Gi0/0 goes
+    down instead of resolving recursively through another route.
+  - NAT overload with a standard ACL NAT_INSIDE permitting 10.10.0.0/16 (all VLAN subnets).
+    The ACL name is defined once in group_vars/routers/nat.yml and referenced from acl.yml.
+  - OSPF `default-information originate` without `always`, metric 10 on R1 and 100 on R2 (E2), so R1 is the
+    preferred exit and R2 only takes over when R1's default route disappears.
+- Known limitation: both exits go to the same home router and ISP, and failover only reacts to Gi0/0 going down.
+  IP SLA tracking would cover an upstream failure; planned for later.
+- Lessons:
+  - `state: deleted` without `config` deletes every static route on the device. Always pass the exact routes.
+  - Each list item needs its own `- `. Duplicate keys in one item are silently overwritten (only the last one is kept).
+  - The number of commands in `--check -v` is a quick sanity check against the data.
+  - Values that equal an IOS default (e.g. metric 1, area 0 with no options) may not appear in the running config,
+    so the module reports changed on every run. Use non-default values or leave them out.
+  - Doc examples show syntax, not correct design: one `ios_acls` example uses a subnet mask as a wildcard.
