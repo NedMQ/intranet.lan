@@ -2,6 +2,9 @@ ospf_config:
   processes:
     - process_id: 10
       router_id: 10.255.255.2
+      default_information:
+        originate: true
+        metric: 100
       passive_interfaces:
         default: true
         interface:
@@ -25,6 +28,11 @@ ospf_interfaces:
         process:
           area_id: "0"
           id: 10
+
+wan_l3_interfaces:
+  - name: GigabitEthernet0/0
+    ipv4:
+      - address: 192.168.0.12/24
 
 delete_static_routes:
   - address_families:

@@ -1,0 +1,5 @@
+nat_inside_interface: "GigabitEthernet0/1"
+
+nat_outside_interface: "GigabitEthernet0/0"
+
+nat_acl: NAT_INSIDE

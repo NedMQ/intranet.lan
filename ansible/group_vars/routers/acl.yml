@@ -1,0 +1,10 @@
+nat_access_lists:
+  - afi: ipv4
+    acls:
+      - name: NAT_INSIDE
+        acl_type: standard
+        aces:
+          - grant: permit
+            source:
+              address: 10.10.0.0
+              wildcard_bits: 0.0.255.255
