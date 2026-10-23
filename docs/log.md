@@ -178,3 +178,20 @@ Short entries: what was done, what broke, how it was fixed.
   - Values that equal an IOS default (e.g. metric 1, area 0 with no options) may not appear in the running config,
     so the module reports changed on every run. Use non-default values or leave them out.
   - Doc examples show syntax, not correct design: one `ios_acls` example uses a subnet mask as a wildcard.
+
+## 2026-10-23
+
+- Ansible: playbooks/edge.yml configures the internet edge on R1/R2: Gi0/0 description and `no shutdown`
+  (ios_interfaces), Gi0/0 IP (ios_l3_interfaces), NAT ACL (ios_acls), `ip nat inside`/`outside` and the overload line
+  (ios_config), default route (ios_static_routes). Shared data in group_vars/routers, the per-router IPs in host_vars.
+- Run R2 first, then R1. Second run reports ok on every task, including the ios_config ones (the lines are written
+  exactly as they appear in `show run`).
+- ospf.yml re-run: `default-information originate` with metric 10 on R1 and 100 on R2. Switches unchanged (ok).
+- Gi0/0 not cabled yet: the interface is down/down, so the fully specified default route isn't installed and nothing is
+  originated into OSPF yet. Everything comes up on its own once the cable is in. Saved and backed up.
+- Lessons:
+  - Router interfaces are shut by default (unlike switch ports). The IP alone isn't enough; it needs `enabled: true`.
+  - ios_config sends `lines` verbatim and isn't declarative. Quotes inside a line would go to the router as part of
+    the command, and a line that differs from `show run` reports changed on every run.
+  - The static default lives in edge.yml (how the router gets out); OSPF only decides whether it's advertised.
+    Keeping it in ospf.yml would also break on the switches, where `default_route` isn't defined.
