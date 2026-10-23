@@ -1,0 +1,42 @@
+- name: Configure internet edge
+  gather_facts: false
+  hosts: routers
+  serial: 1
+
+  tasks:
+    - name: Enable the interfaces
+      cisco.ios.ios_interfaces:
+        config: "{{ wan_interfaces }}"
+        state: merged
+
+    - name: Add ip addresses
+      cisco.ios.ios_l3_interfaces:
+        config: "{{ wan_l3_interfaces }}"
+        state: merged
+
+    - name: Configure NAT acl
+      cisco.ios.ios_acls:
+        config: "{{ nat_access_lists }}"
+        state: merged
+
+    - name: Configure NAT globally
+      cisco.ios.ios_config:
+        lines:
+          - ip nat inside source list {{ nat_acl }} interface {{ nat_outside_interface }} overload
+
+    - name: Configure interface with NAT outside
+      cisco.ios.ios_config:
+        parents: "interface {{ nat_outside_interface }}"
+        lines:
+          - ip nat outside
+
+    - name: Configure interface with NAT inside
+      cisco.ios.ios_config:
+        parents: "interface {{ nat_inside_interface }}"
+        lines:
+          - ip nat inside
+
+    - name: Configure gateway of last resort
+      cisco.ios.ios_static_routes:
+        config: "{{ default_route }}"
+        state: merged

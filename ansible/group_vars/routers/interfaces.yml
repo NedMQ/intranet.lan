@@ -1,4 +1,4 @@
-wan_interface:
+wan_interfaces:
   - name: GigabitEthernet0/0
     description: WAN-HOME-ROUTER
     enabled: true
