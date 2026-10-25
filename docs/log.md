@@ -195,3 +195,35 @@ Short entries: what was done, what broke, how it was fixed.
     the command, and a line that differs from `show run` reports changed on every run.
   - The static default lives in edge.yml (how the router gets out); OSPF only decides whether it's advertised.
     Keeping it in ospf.yml would also break on the switches, where `default_route` isn't defined.
+
+## 2026-10-24
+
+- Home side: TP-Link LS1005G (unmanaged, gigabit) between the home router and Gi0/0 on R1/R2. Kept the lab physically
+  separate from the home network's own ports.
+- Security review: the lab sits behind the home router's NAT and isn't reachable from the internet (no port
+  forwarding/DMZ). The real exposure is the home LAN (192.168.0.0/24). Decision: no direct permits from the home LAN;
+  later a jump host VM in VLAN 10 (key-only SSH) becomes the only way in, with port forwarding/SOCKS for the
+  Proxmox GUI. The laptop on SW1 Gi1/0/20 stays the break-glass access.
+- edge.yml: extended ACL WAN_IN inbound on Gi0/0 (deny any → 10.0.0.0/8, permit the rest, so NAT return traffic still
+  works), and `no cdp enable` on Gi0/0. Both router ACLs now live in `router_acls`; the NAT ACL name is defined once
+  (`nat_acl`) and referenced from the ACL and the NAT line.
+- playbooks/hardening.yml: standard ACL VTY_IN (permit 10.10.10.0/24, `deny any log`) and `access-class VTY_IN in` on
+  all VTY lines of all four devices. The 3650s show `line vty 0 4` and `line vty 5 15` as separate blocks in
+  `show run`, so the task loops over a per-group list (`vty_lines`).
+  Applied R2, SW2, R1, SW1 last, keeping an SSH session open and testing with a new one each time.
+- Idempotency: IOS-XE 16.12 shows ACL sequence numbers in `show run`, IOS 15.7 doesn't. VTY ACL data split per
+  platform: with `sequence` in group_vars/switches, without in group_vars/routers.
+- Cabled Gi0/0 on R1/R2. Tests:
+  - Gi0/0 up/up, home router reachable from both routers.
+  - `S*` default on the routers; `O*E2` default on both switches via R1.
+  - `ping 8.8.8.8 source vlan 20` from SW1 works, with the translation visible in `show ip nat translations` on R1.
+  - Failover: continuous ping to 8.8.8.8, shut Gi0/0 on R1 → switches moved to R2's default (metric 100),
+    2 pings lost. Restored after `no shutdown`.
+  - SSH from the home LAN to 192.168.0.11 refused and logged by VTY_IN.
+- Phase 1 (network) complete. Tagged `phase1-network`.
+- Lessons:
+  - Two IOS versions can store the same config differently (sequence numbers, VTY blocks). The second run shows it.
+  - ios_config `parents` must match `show run` exactly.
+  - `loop:` runs one task per list item; the list length can differ per group.
+  - Never use `state: overridden` with ios_acls on the 3650s: IOS-XE has built-in system ACLs it would try to remove.
+  - `access-class` doesn't drop existing sessions; always test with a new one.
