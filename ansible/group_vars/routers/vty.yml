@@ -1,0 +1,2 @@
+vty_lines:
+  - line vty 0 4

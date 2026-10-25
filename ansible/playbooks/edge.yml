@@ -14,9 +14,9 @@
         config: "{{ wan_l3_interfaces }}"
         state: merged
 
-    - name: Configure NAT acl
+    - name: Configure NAT and WAN acls
       cisco.ios.ios_acls:
-        config: "{{ nat_access_lists }}"
+        config: "{{ router_acls }}"
         state: merged
 
     - name: Configure NAT globally
@@ -35,6 +35,17 @@
         parents: "interface {{ nat_inside_interface }}"
         lines:
           - ip nat inside
+
+    - name: Add acl to the WAN interface
+      cisco.ios.ios_acl_interfaces:
+        config: "{{ router_acl_interfaces }}"
+        state: merged
+
+    - name: Disable cdp on WAN interface
+      cisco.ios.ios_config:
+        parents: "interface {{ nat_outside_interface }}"
+        lines:
+          - no cdp enable
 
     - name: Configure gateway of last resort
       cisco.ios.ios_static_routes:

@@ -1,0 +1,17 @@
+vty_acls:
+  - afi: ipv4
+    acls:
+      - name: VTY_IN
+        acl_type: standard
+        aces:
+          - grant: permit
+            sequence: 10
+            source:
+              address: 10.10.10.0
+              wildcard_bits: 0.0.0.255
+          - grant: deny
+            sequence: 20
+            source:
+              any: true
+            log:
+              set: true
