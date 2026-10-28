@@ -227,3 +227,37 @@ Short entries: what was done, what broke, how it was fixed.
   - `loop:` runs one task per list item; the list length can differ per group.
   - Never use `state: overridden` with ios_acls on the 3650s: IOS-XE has built-in system ACLs it would try to remove.
   - `access-class` doesn't drop existing sessions; always test with a new one.
+
+## 2026-10-26
+
+- Proxmox VE 9 (Debian 13 "trixie") installed on all three EliteDesks (graphical installer):
+  pve1, pve2 and pve3 on 10.10.10.11-13, gateway 10.10.10.1 (HSRP VIP). Management IP initially untagged.
+
+## 2026-10-27
+
+- Ansible: playbooks/nodes.yml configures the node-facing switch ports (SW1 Gi1/0/1-2, SW2 Gi1/0/1) as trunks
+  allowing VLAN 10, 20 and 30, with nonegotiate, `spanning-tree portfast trunk` and `spanning-tree bpduguard enable`.
+  Per-switch data in host_vars (`node_interfaces`). The STP task (ios_config) loops over the same list and uses
+  `item.name`, so the port names exist in one place only.
+- VLAN 99 (switch transit) and 999 (native) are left off the node trunks: the nodes have no business in the transit
+  VLAN, and untagged frames are dropped.
+- Management moved to tagged VLAN 10 in two steps:
+  - Native VLAN 10 on the node ports at first, so the installer's untagged management IP worked straight away.
+  - Then per node: vmbr0 made VLAN-aware, the IP moved to `vmbr0.10`, Apply (node unreachable), then native VLAN 999
+    via nodes.yml (node reachable again). pve3 first; both nodes on SW1 were switched before running SW1, since both
+    ports share one host_vars file.
+- Repos: enterprise repos (pve and ceph-squid) disabled, no-subscription repo added; all three nodes updated with
+  `apt full-upgrade`. The GUI's update count stayed stale while one enterprise repo was still enabled: the 401 makes the
+  Refresh task fail, so the cached list isn't updated.
+- Time: pve1 booted with a wrong date (hardware clock off) while the lab was isolated from the home network, and
+  chrony had no sources because the NTP pool name couldn't be resolved at boot. Chrony only retries with increasing
+  intervals; `systemctl restart chrony` synced it straight away, then `hwclock --systohc`. pve2/pve3 had correct
+  hardware clocks. If pve1's date is wrong again after a reboot, the CMOS battery is the suspect.
+- DHCP snooping/DAI considered and postponed: no DHCP clients in the lab yet, and only static hosts in VLAN 10/20.
+  Planned for VLAN 30 once the DHCP server and user access ports exist.
+- Lessons:
+  - Proxmox network changes are staged until Apply. Only one gateway per address family is allowed.
+  - Repos are configured per node.
+  - apt's exit code 100 means "something failed"; the cause is in the `E:` lines.
+  - `item.name` reaches into the dict of the current loop item.
+  - ios_l2_interfaces with `merged` only ever adds VLANs to an allowed list; removing one needs `replaced`.
