@@ -110,3 +110,19 @@ delete_static_routes:
       - dest: 10.255.255.12/32
         next_hops:
           - forward_router_address: 10.10.10.3
+
+node_interfaces:
+  - name: GigabitEthernet1/0/1
+    mode: trunk
+    trunk:
+      allowed_vlans: ['10','20','30']
+      native_vlan: 999
+    nonegotiate: true
+
+  - name: GigabitEthernet1/0/2
+    mode: trunk
+    trunk:
+      allowed_vlans: ['10','20','30']
+      native_vlan: 999
+    nonegotiate: true
+

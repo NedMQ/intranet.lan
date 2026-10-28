@@ -1,0 +1,20 @@
+- name: Configure node links
+  gather_facts: false
+  hosts: switches
+  serial: 1
+  order: reverse_inventory
+
+  tasks:
+    - name: Configure trunks on node ports
+      cisco.ios.ios_l2_interfaces:
+        config: "{{ node_interfaces }}"
+        state: merged
+
+    - name: Configure spanning tree on ports
+      cisco.ios.ios_config:
+        parents: "interface {{ item.name }}"
+        lines:
+          - spanning-tree portfast trunk
+          - spanning-tree bpduguard enable
+      loop: "{{ node_interfaces }}"
+
