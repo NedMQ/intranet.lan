@@ -261,3 +261,31 @@ Short entries: what was done, what broke, how it was fixed.
   - apt's exit code 100 means "something failed"; the cause is in the `E:` lines.
   - `item.name` reaches into the dict of the current loop item.
   - ios_l2_interfaces with `merged` only ever adds VLANs to an allowed list; removing one needs `replaced`.
+
+## 2026-10-28
+
+- Proxmox cluster "Intranet" created on pve1; pve2 and pve3 joined one at a time. Corosync (knet, secure auth) runs
+  over the management VLAN 10. `pvecm status`: 3 nodes, 3 votes, quorate.
+- Quorum test:
+  - pve3 shut down: 2/3 votes, still quorate.
+  - pve2 shut down too: 1/3 votes, not quorate ("Activity blocked"); `/etc/pve` read-only
+    (`touch /etc/pve/test` → Permission denied).
+  - Both nodes rejoined on their own after starting, back to 3/3.
+- Design decision: each node has local storage only, so there's no Proxmox HA (that would need shared storage or
+  ZFS replication). High availability comes from k3s instead: three VMs spread over the three nodes, with Longhorn
+  replicating the data.
+- Own admin user in the pve realm with the Administrator role on `/` (propagate). TOTP 2FA (Google Authenticator) on
+  that user and on root, plus recovery keys. Root's 2FA only covers the GUI/API; console and SSH go through PAM and
+  stay the break-glass access. TOTP depends on correct time on each node.
+- Terraform 1.17.1 installed on the laptop (HashiCorp apt repo).
+- terraform@pve user with an API token and a custom role "Terraform". The provider docs' example privilege list is
+  effectively admin (includes Permissions.Modify, i.e. self-escalation), so the role is built up from the permission
+  errors Terraform reports instead.
+- terraform/example.tfvars committed with placeholders; the real terraform.tfvars is gitignored
+  (checked with `git check-ignore`).
+- Postponed until the next BIOS visit: Wake-on-LAN, and checking pve1's CMOS battery.
+- Lessons:
+  - Quorum = more than half the votes. 3 nodes survive one failure; without quorum the cluster config is read-only.
+  - `pvecm expected 1` forces quorum: only for when the other nodes are known to be dead.
+  - Propagate applies a permission to everything below the path.
+  - Separate tools get separate users and minimal roles; the role limits what, the path limits where.
