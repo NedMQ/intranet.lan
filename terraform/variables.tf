@@ -1,10 +1,10 @@
 variable "proxmox_endpoint" {
-  type = string
+  type        = string
   description = "https address for pve1"
 }
 
 variable "proxmox_api_token" {
-  type = string
+  type        = string
   description = "api token for terraform@pve"
-  sensitive = true
+  sensitive   = true
 }
