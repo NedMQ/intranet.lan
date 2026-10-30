@@ -289,3 +289,27 @@ Short entries: what was done, what broke, how it was fixed.
   - `pvecm expected 1` forces quorum: only for when the other nodes are known to be dead.
   - Propagate applies a permission to everything below the path.
   - Separate tools get separate users and minimal roles; the role limits what, the path limits where.
+
+## 2026-10-29
+
+- Tested the Terraform API token with curl before writing any Terraform:
+  - `bash: !tf=: event not found`: inside double quotes, bash treats `!` as history expansion. Single quotes fix it
+    (or `set +H`).
+  - Then 401 with no output (curl hides the status; `-i` shows it). `journalctl -u pveproxy` on pve1 gave the reason:
+    `invalid token value`. The pasted secret was off; checked it with `read -rs TOKEN` and its length (36 characters
+    for the UUID), which also keeps it out of the bash history.
+- Terraform: first working configuration in terraform/:
+  - versions.tf: bpg/proxmox provider, pinned to 0.119.0
+  - providers.tf: endpoint and API token from variables, `insecure = true` for the self-signed certificate
+  - variables.tf: the two variables, the token marked `sensitive`
+  - main.tf / outputs.tf: a read-only `proxmox_datastores` data source for pve1 as a connectivity test
+  - `terraform plan` lists `local` and `local-lvm`: provider, token and permissions all work.
+  - .terraform.lock.hcl committed (exact provider version and checksums); .terraform/ and terraform.tfvars stay
+    ignored.
+- Lessons:
+  - Terraform variables must be declared (variables.tf); the values come from terraform.tfvars, which is loaded
+    automatically.
+  - In HCL, plain text needs quotes; references (`var.`, `data.`) don't. `${...}` only inside strings.
+  - References follow `data.<type>.<name>.<attribute>`; `[*].id` takes a field from every list item.
+  - Resource and data source names differ between provider versions: go by the docs for the version in use.
+    The provider's GitHub `examples/` folder and `terraform console` help where the docs are thin.
