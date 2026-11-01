@@ -313,3 +313,47 @@ Short entries: what was done, what broke, how it was fixed.
   - References follow `data.<type>.<name>.<attribute>`; `[*].id` takes a field from every list item.
   - Resource and data source names differ between provider versions: go by the docs for the version in use.
     The provider's GitHub `examples/` folder and `terraform console` help where the docs are thin.
+
+## 2026-10-30
+
+- Base image for the k3s VMs: Ubuntu 24.04 LTS (the most common base in Kubernetes/DevOps setups). A Rocky VM is
+  planned later for another service, to cover the RHEL family as well.
+- Terraform: `proxmox_download_file` makes pve1 download the Ubuntu **cloud image** (not the ISO) itself:
+  - dated build URL instead of `current`, so the pinned sha256 checksum stays valid
+  - content type `import` (already enabled on `local` on this Proxmox version), and the file renamed from `.img` to
+    `.qcow2`, since import images need a known extension
+- Permission for the download: the API check is Datastore.AllocateTemplate **and** (Sys.Audit + Sys.Modify on `/`
+  **or** Sys.AccessNetwork on the node). The provider docs only mention Sys.Modify; chose the narrower
+  Sys.AccessNetwork, found in the Proxmox API viewer.
+- Separate ed25519 key pair for the VMs (`~/.ssh/intranet-vms`); key-only login, no password. Without a password
+  there's no Proxmox console login, so recovery means rebuilding the VM from code.
+- First VM: k3s-1 (VM ID 211 = VLAN 20, host .11) on pve1, using the legacy `proxmox_virtual_environment_vm` resource
+  (the provider is mid-migration to new resource names, and the VM resource hasn't moved yet):
+  - 2 cores (`host` CPU type), 4 GB RAM, 32 GB disk on local-lvm (scsi0, virtio-scsi-single, iothread, discard)
+  - vmbr0 with VLAN tag 20; cloud-init: 10.10.20.11/24, gateway 10.10.20.1 (HSRP), DNS 1.1.1.1, user with the SSH key
+  - guest agent off (not in the cloud image), `stop_on_destroy` so destroy works without it
+- Tests: ping and SSH from the laptop, `cloud-init status --wait` → done, internet and DNS from the VM through NAT.
+- Lessons:
+  - The API's own permission check beats the provider docs, which can lag behind Proxmox.
+  - Permission checks are an and/or tree: read which branch is enough.
+  - A pinned checksum needs a pinned URL; `current` changes under it.
+  - iothread gives a disk its own host thread instead of sharing QEMU's main loop; it's attached per controller,
+    hence virtio-scsi-single.
+
+## 2026-10-31
+
+- Terraform: all three k3s VMs with `for_each`:
+  - `locals` map `k3s_nodes`, keyed by VM name (the identity), with node, VM ID and IP as values, so a VM can later
+    move to another node without changing its key
+  - image download per node with `for_each = toset([for vm in local.k3s_nodes : vm.node])`: keyed by node, and
+    each node downloads it only once even if it hosts several VMs
+  - each VM imports the image from its own node (`[each.value.node]`), since local storage isn't shared
+- `moved` blocks moved the existing VM and pve1's image to their new `for_each` addresses. Plan: 2 moved, 4 to add,
+  0 to destroy, so k3s-1 wasn't rebuilt.
+- k3s-2 (212, pve2, 10.10.20.12) and k3s-3 (213, pve3, 10.10.20.13) created; all three reachable over SSH.
+- Lessons:
+  - `for_each` over a map gives stable keys; `count` would shift indexes when an entry is removed.
+  - The block is `locals`, the reference is `local.`.
+  - `for_each` takes a map or a set of strings; `toset()` also removes duplicates.
+  - A `for` expression's variable only exists inside the expression; in the resource, use `each`.
+  - Key = who the VM is; `node` = where it runs. Keep them separate.
