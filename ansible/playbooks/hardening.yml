@@ -1,6 +1,6 @@
 - name: Hardening security
   gather_facts: false
-  hosts: all
+  hosts: network
   serial: 1
 
   tasks:

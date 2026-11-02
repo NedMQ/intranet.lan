@@ -1,5 +1,5 @@
 - name: Save to startup config
-  hosts: all
+  hosts: network
   gather_facts: false
 
   tasks:

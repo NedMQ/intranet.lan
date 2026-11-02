@@ -1,6 +1,6 @@
 - name: Configure ospf
   gather_facts: false
-  hosts: all
+  hosts: network
   order: reverse_inventory
   serial: 1
 

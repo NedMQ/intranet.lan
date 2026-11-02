@@ -1,6 +1,6 @@
 - name: Remove bootstrap static routes
   gather_facts: false
-  hosts: all
+  hosts: network
   serial: 1
 
   tasks:

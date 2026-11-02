@@ -1,7 +1,5 @@
-# Saves running config of all devices to ansible/backups/
-
 - name: Back up network device configs
-  hosts: all
+  hosts: network
   gather_facts: false
 
   tasks:
