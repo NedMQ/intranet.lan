@@ -1,0 +1,9 @@
+# Python dependencies for the pipx Ansible environment.
+# Install with: pipx runpip ansible install -r ansible/requirements.txt
+
+# paramiko 4+ dropped the SHA-1 key exchange (diffie-hellman-group14-sha1)
+# that the IOS 15.7 / IOS-XE 16.12 devices require.
+paramiko<4
+
+# Needed by the ansible.utils IP filters used by k3s-ansible.
+netaddr
