@@ -357,3 +357,56 @@ Short entries: what was done, what broke, how it was fixed.
   - `for_each` takes a map or a set of strings; `toset()` also removes duplicates.
   - A `for` expression's variable only exists inside the expression; in the resource, use `each`.
   - Key = who the VM is; `node` = where it runs. Keep them separate.
+
+## 2026-11-01
+
+- k3s will be installed with the official k3s-io/k3s-ansible collection. Chose k3s over kubeadm: lighter on RAM, with
+  the services (DCs, mail, monitoring) still to come, and kubectl/manifests/Helm skills transfer 1:1. kubeadm stays an
+  option later as a CKA-style exercise on rebuilt VMs.
+- Dependencies pinned:
+  - ansible/requirements.txt: paramiko<4 (SHA-1 kex for the Cisco devices) and netaddr (needed by the
+    ansible.utils IP filters k3s-ansible uses), installed into the pipx environment with `pipx inject`
+  - ansible/collections/requirements.yml: cisco.ios 11.6.0, ansible.netcommon 8.7.1, ansible.utils 6.1.1, and
+    k3s-ansible 1.2.2 from git
+- Inventory restructured: a parent group `network` (routers, switches) and `k3s_cluster` → `server` with the three VMs
+  (names plus ansible_host). The group names `k3s_cluster`/`server` are required by k3s-ansible, whose plays target
+  them; I had first used `k3s`, which wouldn't have matched anything.
+- The Cisco connection vars and vault moved from group_vars/all to group_vars/network, so the VMs don't inherit
+  network_cli. `git mv` first put them in network/all/, because network/ already existed; moved the files up.
+- k3s version: v1.36.5+k3s1, from the stable channel (latest was already on 1.37).
+- MetalLB planned for LoadBalancer IPs (pool 10.10.20.200-250), so k3s's built-in ServiceLB gets disabled.
+- Lessons:
+  - group_vars is a flat lookup by group name; it doesn't mirror the inventory tree.
+  - With someone else's collection, read its README and example inventory first: it decides group and variable names.
+  - Pin collections in requirements.yml; the ones bundled with the ansible package change with it.
+
+## 2026-11-02
+
+- Playbooks for the Cisco devices now use `hosts: network` instead of `all`, so they don't hit the VMs.
+- group_vars/k3s_cluster: user and SSH key, `ansible_python_interpreter: /usr/bin/python3`, k3s version, the token
+  from its own vault, api_endpoint, `--disable servicelb`. `ansible k3s_cluster -m ping`: pong from all three.
+- k3s installed: three servers with embedded etcd, `failed=0`. The one ignored error was the playbook's check for
+  kubectl on the control node (the laptop).
+- k3s-ansible isn't idempotent: on every run it re-runs the install script and restarts k3s, with k3s-2 and k3s-3 in
+  parallel, which briefly loses etcd quorum (1/3). Only use it for installs and upgrades, one node at a time with
+  `--limit`.
+- kubeconfig: the role only copies it to the control node when the server's kubeconfig has just changed (first
+  install) and kubectl is already installed locally. Its `--tags kubeconfig` shortcut doesn't work, because the block
+  that does the copying isn't tagged itself. Copied it by hand over SSH, changed the server address from 127.0.0.1 to
+  10.10.20.11, chmod 600. kubectl 1.37.2 installed to /usr/local/bin (within the ±1 minor version skew of the 1.36
+  cluster). `kubectl get nodes`: all three Ready (control-plane, etcd).
+- `k3s_server_config_mode: "0640"` added to group_vars/k3s_cluster, so /etc/rancher/k3s/config.yaml (which can
+  hold the token) isn't readable by every local user. Applied by hand with chmod on all three nodes for now; the
+  playbook keeps it that way on future runs.
+- Helm 4 on the laptop. MetalLB 0.16.1 via Helm, with an IPAddressPool (10.10.20.200-250) and an L2Advertisement in
+  k8s/metallb/.
+- Test: nginx deployment (2 replicas) plus a LoadBalancer service. Traefik (k3s ingress) had already taken .200, so the
+  test got .201, announced from k3s-1 (layer 2). Reachable from the laptop after a slow first request (ARP resolution
+  on SW1). A curl from a cluster node doesn't prove the L2 announcement, since kube-proxy handles LoadBalancer IPs
+  locally. Test deployment and service removed afterwards.
+- Next: kube-vip with a VIP for the Kubernetes API (10.10.20.10, outside the MetalLB pool, added to the API
+  certificate with `--tls-san`), then the MetalLB failover test.
+- Lessons:
+  - Read the role's code when it doesn't behave as expected: the kubeconfig condition was visible in tasks/main.yml.
+  - A third-party playbook's restart behaviour decides how you're allowed to run it.
+  - kubectl may be at most one minor version off the cluster.
