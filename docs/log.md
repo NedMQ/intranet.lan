@@ -13,7 +13,7 @@ Short entries: what was done, what broke, how it was fixed.
 - SW1: bootstrapped, SSHv2 working.
 - IOS-XE 16.12 only offers SHA-1 key exchange (diffie-hellman-group14-sha1), which modern OpenSSH disables.
   Fixed on the laptop by re-enabling group14-sha1 and ssh-rsa for lab IPs only (see tools/ssh_config).
-  
+
 ## 2026-10-13
 
 - SW1: came up with an empty running config after reboot. Config register was 0x142 (ignore startup-config),
@@ -203,7 +203,7 @@ Short entries: what was done, what broke, how it was fixed.
 - Security review: the lab sits behind the home router's NAT and isn't reachable from the internet (no port
   forwarding/DMZ). The real exposure is the home LAN (192.168.0.0/24). Decision: no direct permits from the home LAN;
   later a jump host VM in VLAN 10 (key-only SSH) becomes the only way in, with port forwarding/SOCKS for the
-  Proxmox GUI. The laptop on SW1 Gi1/0/20 stays the break-glass access.
+  Proxmox GUI (superseded on 2026-11-04: no jump host). The laptop on SW1 Gi1/0/20 stays the break-glass access.
 - edge.yml: extended ACL WAN_IN inbound on Gi0/0 (deny any → 10.0.0.0/8, permit the rest, so NAT return traffic still
   works), and `no cdp enable` on Gi0/0. Both router ACLs now live in `router_acls`; the NAT ACL name is defined once
   (`nat_acl`) and referenced from the ACL and the NAT line.
@@ -410,3 +410,48 @@ Short entries: what was done, what broke, how it was fixed.
   - Read the role's code when it doesn't behave as expected: the kubeconfig condition was visible in tasks/main.yml.
   - A third-party playbook's restart behaviour decides how you're allowed to run it.
   - kubectl may be at most one minor version off the cluster.
+
+## 2026-11-03
+
+- kube-vip planned for a Kubernetes API VIP. It consists of two manifests:
+  - RBAC: a ServiceAccount, a ClusterRole and a ClusterRoleBinding. Reviewed before applying: no wildcards, no access
+    to secrets; the core permission is leases (leader election). The service-related rules are only used in service
+    mode.
+  - A DaemonSet: one kube-vip pod per control-plane node. The leader (via a Lease object) adds the VIP as a second
+    address on its interface and announces it with gratuitous ARP; the same pattern as HSRP.
+- Manifests go in the repo (k8s/kube-vip/) and are applied with kubectl, rather than k3s's auto-deploy folder, which
+  is only needed for clusters that don't exist yet.
+
+## 2026-11-04
+
+- `--tls-san 10.10.20.10` added to the k3s server args, so the API certificate also covers the VIP. Applied one
+  node at a time with `--limit`. On k3s-3 the restart task reported a D-Bus "connection reset" error, but k3s was
+  running afterwards; the response was lost, not the restart. The k3s-ansible authors themselves recommend
+  `--forks=1` for this, for the same reason (etcd quorum).
+- kube-vip v1.3.1: the DaemonSet manifest was generated with kube-vip's own `manifest daemonset` command
+  (control-plane mode, ARP, leader election, **service mode off**, since MetalLB handles LoadBalancer services).
+  The docs' sample manifest was outdated (v0.4.0, a 192.168.0.x example address, service mode on), so the manifest was
+  generated for the pinned version instead. `vip_interface` set explicitly.
+- Tests: all three kube-vip pods running, lease held by one node, VIP pingable, `10.10.20.10` in the API certificate.
+  `curl` to the VIP gets 401, because k3s disables anonymous API access, which is expected. kubeconfig switched to
+  the VIP; `kubectl get nodes` works without certificate errors. `api_endpoint` switched to the VIP for future joins.
+- Failover test (clean shutdown of the VIP holder, with nginx test on a MetalLB IP):
+  - API VIP: 1 failed request (~1-2 s). A clean shutdown releases the lease; a hard stop would have to wait for it to
+    expire (up to 15 s with these lease values).
+  - Service: intermittent errors until the failed node was detected, because the dead pod stayed in the service's
+    endpoints during the node detection grace period. MetalLB itself was not the issue.
+- Decisions:
+  - No jump host: management only from the MGMT VLAN (laptop on SW1 Gi1/0/20). Nothing in the lab is reachable from the
+    home LAN, which is a smaller attack surface than any secured way in. Remote access later (Phase 5): the ISP uses
+    CGNAT, so no inbound connections are possible; WireGuard via a VPS hub (lab connects out) or Headscale.
+  - Clean shutdown via a playbook later (Proxmox nodes over SSH; they stop their VMs first). Until then, by hand.
+- BIOS on all three nodes: S5 Wake-on-LAN set to "Boot to Hard Drive", S5 Maximum Power Savings off, and After Power
+  Loss = Power On, so the whole lab starts when the power strip is switched on. pve1's time held after a reboot;
+  the real CMOS battery test (power cable unplugged) is still to do.
+- The k3s VMs already start on boot: the bpg provider's `on_boot` defaults to true. To be set explicitly in Terraform.
+- Phase 2 (platform) complete. Tagged `phase2-platform`.
+- Lessons:
+  - RBAC = who may do it; the DaemonSet = who does it.
+  - A VIP must be in the API certificate (SAN), or clients reject it.
+  - Shell variables never reach a container started with `ctr run`; the shell substitutes them into the flags first.
+  - Losing a node: VIP failover is fast; pod endpoints only go away once the node is detected as failed.
