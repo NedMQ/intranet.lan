@@ -4,6 +4,8 @@
 
 ```
                  Home router (internet)
+                          |
+                   [TP-Link LS1005G]
                   |                 |
              [R1 - 1921]       [R2 - 1921]        edge: NAT, default route, OSPF
                   |                 |
@@ -28,5 +30,9 @@
 | Active-backup bonds on nodes (once 2nd NIC added) | Switches are not stacked, so no cross-switch LACP is possible. |
 | Native VLAN 999 (unused) on trunks | Avoids untagged traffic landing in a real VLAN. |
 | Three nodes | etcd and Proxmox quorum: 3 is the smallest cluster that survives one node failure. |
-| Static management routes kept until OSPF is proven | Prevents locking the Ansible host out during network changes. |
-
+| Static management routes kept until OSPF was proven (removed 2026-10-21) | Prevents locking the Ansible host out during network changes. |
+| Local storage per node, no Proxmox HA | HA comes from k3s (3 VMs on 3 nodes) and Longhorn replication; shared storage would add a single point of failure. |
+| k3s instead of kubeadm | Lighter on RAM for the services still to come; skills transfer 1:1. |
+| Three k3s servers with embedded etcd, no agents | etcd quorum survives one failed node. |
+| MetalLB (L2) for services, kube-vip for the API VIP | Dedicated IPs from VLAN 20 instead of node IPs; the same ARP-based VIP pattern as HSRP. ServiceLB disabled. |
+| Management access only from the MGMT VLAN (no jump host, no inbound from the home LAN) | Nothing to attack from the home network; the laptop on SW1 Gi1/0/20 is the management box. Remote access later via WireGuard. |

@@ -46,10 +46,11 @@ HSRP: SW1 active (priority 110, preempt), SW2 standby (priority 100).
 | Range | Use |
 |---|---|
 | .1-.3 | Gateway, SW1, SW2 |
+| .10 | Kubernetes API VIP (kube-vip) |
 | .11-.13 | k8s node VMs |
 | .21-.22 | Domain controllers |
 | .31 | Mail server |
-| .200-.250 | MetalLB load balancer pool |
+| .200-.250 | MetalLB load balancer pool (.200 = Traefik ingress) |
 
 ## VLAN 30 - users
 
@@ -57,6 +58,22 @@ HSRP: SW1 active (priority 110, preempt), SW2 standby (priority 100).
 |---|---|
 | .1-.3 | Gateway, SW1, SW2 |
 | .100-.199 | DHCP pool |
+
+## WAN (home network)
+
+| Host | IP |
+|---|---|
+| Home router (gateway) | 192.168.0.1 |
+| R1 Gi0/0 | 192.168.0.11 |
+| R2 Gi0/0 | 192.168.0.12 |
+| Home router DHCP pool | .100 and up |
+
+## Kubernetes internal networks (k3s defaults)
+
+| Network | Use |
+|---|---|
+| 10.42.0.0/16 | Pod network |
+| 10.43.0.0/16 | Service (ClusterIP) network |
 
 ## Internal DNS
 
