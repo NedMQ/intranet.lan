@@ -1,0 +1,44 @@
+- name: Configure k3s nodes for longhorn
+  hosts: k3s_cluster
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Install iSCSI and NFS clients
+      ansible.builtin.apt:
+        cache_valid_time: 3600
+        pkg:
+          - open-iscsi
+          - nfs-common
+
+    - name: Enable and start iscsid
+      ansible.builtin.systemd_service:
+        name: iscsid
+        enabled: true
+        state: started
+
+    - name: Mask multipathd
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+        masked: true
+      loop:
+        - multipathd.socket
+        - multipathd
+
+    - name: Load kernel modules at boot
+      ansible.builtin.copy:
+        content: |
+          nfs
+          dm_crypt
+        dest: /etc/modules-load.d/longhorn.conf
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Restart kernel modules
+
+  handlers:
+    - name: Restart kernel modules
+      ansible.builtin.systemd_service:
+        name: systemd-modules-load
+        state: restarted
