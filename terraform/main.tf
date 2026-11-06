@@ -88,14 +88,6 @@ resource "proxmox_virtual_environment_vm" "k3s" {
       keys     = [trimspace(file("~/.ssh/intranet-vms.pub"))]
     }
   }
+  on_boot = true
 }
 
-moved {
-  from = proxmox_virtual_environment_vm.k3s_1_vm
-  to   = proxmox_virtual_environment_vm.k3s["k3s-1"]
-}
-
-moved {
-  from = proxmox_download_file.ubuntu_2404
-  to   = proxmox_download_file.ubuntu_2404["pve1"]
-}
