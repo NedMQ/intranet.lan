@@ -455,3 +455,31 @@ Short entries: what was done, what broke, how it was fixed.
   - A VIP must be in the API certificate (SAN), or clients reject it.
   - Shell variables never reach a container started with `ctr run`; the shell substitutes them into the flags first.
   - Losing a node: VIP failover is fast; pod endpoints only go away once the node is detected as failed.
+
+## 2026-11-05
+
+- pve1: CMOS battery confirmed dead (wrong date after the power cable was unplugged). Replaced the CR2032 and
+  re-checked the BIOS settings (After Power Loss, WoL, boot order); BIOS clock now holds.
+- Wake-on-LAN: MAC address stored per node in the Proxmox node options; a shut-down node starts from the GUI
+  (Wake-on-LAN on the node, sent by one of the running nodes).
+- Terraform: `on_boot = true` set explicitly on the k3s VMs (already the provider default), so the requirement is in
+  the code. Plan: no changes.
+- Cold start from the power strip: all three nodes power on by themselves, time synced, Proxmox 3/3 quorate,
+  k3s VMs start on boot and all nodes Ready via the API VIP.
+- Longhorn prerequisites: playbooks/longhorn_prereqs.yml on the k3s VMs, only `ansible.builtin` modules:
+  - open-iscsi (already in the cloud image) and nfs-common installed; iscsid enabled and started
+  - multipathd and multipathd.socket stopped and masked: Ubuntu runs it by default, and it can claim Longhorn's
+    iSCSI devices
+  - nfs and dm_crypt loaded at boot via /etc/modules-load.d/longhorn.conf; a handler restarts systemd-modules-load
+    only when the file changes, so they load without a reboot
+- `longhornctl check preflight` (v1.13.0, run from the laptop): all checks pass on all three nodes. The
+  longhorn-system namespace was created by hand first, since the check runs its DaemonSet there.
+- Known limitation: CoreDNS runs with a single replica (k3s default), a single point of failure for in-cluster DNS.
+  To fix before the failover demo.
+- Lessons:
+  - A reboot doesn't test the CMOS battery; only cutting the power does.
+  - Write down defaults you depend on: the code then shows the intent, and a provider update can't change it silently.
+  - `ansible.builtin` covers most Linux tasks; collections are for devices without Python, product APIs or complete
+    installs.
+  - Handlers run at the end of the play and only when a notifying task reported changed.
+  - Mask a socket-activated service together with its socket, socket first.
