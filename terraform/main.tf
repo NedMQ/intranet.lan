@@ -66,6 +66,15 @@ resource "proxmox_virtual_environment_vm" "k3s" {
     iothread     = true
   }
 
+  disk {
+    datastore_id = "local-lvm"
+    size         = 50
+    interface    = "scsi1"
+    discard      = "on"
+    iothread     = true
+    backup       = false
+  }
+
   network_device {
     bridge  = "vmbr0"
     vlan_id = 20
