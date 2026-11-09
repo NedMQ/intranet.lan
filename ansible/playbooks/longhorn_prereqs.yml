@@ -37,6 +37,18 @@
         mode: '0644'
       notify: Restart kernel modules
 
+    - name: Format the longhorn disk
+      community.general.filesystem:
+        dev: /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1
+        fstype: ext4
+
+    - name: Mount the longhorn disk
+      ansible.posix.mount:
+        src: /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1
+        path: /var/lib/longhorn
+        state: mounted
+        fstype: ext4
+
   handlers:
     - name: Restart kernel modules
       ansible.builtin.systemd_service:
