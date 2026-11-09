@@ -3,6 +3,6 @@ ansible_ssh_private_key_file: ~/.ssh/intranet-vms
 token: "{{ vault_k3s_token }}"
 k3s_version: v1.36.5+k3s1
 api_endpoint: 10.10.20.10
-extra_server_args: "--disable servicelb --tls-san 10.10.20.10"
+extra_server_args: "--disable servicelb --tls-san 10.10.20.10 --disable local-storage"
 ansible_python_interpreter: /usr/bin/python3
 k3s_server_config_mode: "0640"
