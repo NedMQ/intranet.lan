@@ -483,3 +483,33 @@ Short entries: what was done, what broke, how it was fixed.
     installs.
   - Handlers run at the end of the play and only when a notifying task reported changed.
   - Mask a socket-activated service together with its socket, socket first.
+
+## 2026-11-08
+
+- Longhorn storage plan: a dedicated 50 GB disk per k3s VM instead of growing the OS disk, so a full Longhorn disk
+  can't take down the OS or etcd. Sized against the 150 GB thin pool per node, leaving room for the planned DC and
+  mail VMs.
+- Terraform: second disk (scsi1, local-lvm, iothread, discard) on all three VMs, `backup = false` since the data is
+  already replicated and Longhorn has its own backups. Plan: 3 to change in-place, 0 to destroy. Applied one VM at a
+  time with `-target`, in case a disk change forces a reboot (three at once would lose etcd quorum).
+- Ansible: longhorn_prereqs.yml formats the disk as ext4 (community.general.filesystem) and mounts it at
+  /var/lib/longhorn (ansible.posix.mount, `state: mounted` also writes fstab). The disk is addressed by its stable
+  /dev/disk/by-id path, not /dev/sdb. community.general and ansible.posix pinned in collections/requirements.yml,
+  although the ansible package bundles them.
+- k3s: `--disable local-storage` added to the server args (rolled out one node at a time with `--limit`), so
+  Longhorn is the only default StorageClass.
+- Longhorn 1.13.0 via Helm with k8s/longhorn/values.yml, which only holds the changes from the chart defaults:
+  - 2 replicas instead of 3: the cluster only survives one failed node anyway (etcd quorum), and 2 replicas give
+    about 50% more usable space
+  - default disk reserve 0% (dedicated disk), minimal available space 10%
+  - upgrade checker and usage metrics off
+- The values.yaml linked from the docs (longhorn/charts on `master`) was for Longhorn 1.4.0; used
+  `helm show values --version 1.13.0` instead.
+- Test: 1 Gi RWO PVC plus an nginx pod on k3s-3, wrote a file, recreated the pod on k3s-1 (which holds no replica)
+  with `nodeName`: file intact. Test resources removed.
+- Lessons:
+  - Every Longhorn replica is a full copy; usable space is roughly (disk size × nodes) / replicas.
+  - Replication isn't a backup: deletions and corruption are replicated instantly.
+  - A values file should only hold what differs from the defaults, never image tags, or upgrades keep the old images.
+  - Links to `master`, `latest` or `current` aren't pinned; the tool's own output for the pinned version is.
+  - Disks can be grown later but hardly ever shrunk: start small.

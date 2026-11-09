@@ -36,3 +36,4 @@
 | Three k3s servers with embedded etcd, no agents | etcd quorum survives one failed node. |
 | MetalLB (L2) for services, kube-vip for the API VIP | Dedicated IPs from VLAN 20 instead of node IPs; the same ARP-based VIP pattern as HSRP. ServiceLB disabled. |
 | Management access only from the MGMT VLAN (no jump host, no inbound from the home LAN) | Nothing to attack from the home network; the laptop on SW1 Gi1/0/20 is the management box. Remote access later via WireGuard. |
+| Longhorn with 2 replicas on a dedicated disk per VM | The cluster survives one node failure (etcd), so a third copy only costs space; a separate disk keeps a full Longhorn disk from affecting the OS. |
