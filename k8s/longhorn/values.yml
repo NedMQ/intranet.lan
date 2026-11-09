@@ -1,0 +1,10 @@
+persistence:
+  defaultClassReplicaCount: 2
+
+defaultSettings:
+  defaultDataPath: /var/lib/longhorn/
+  defaultReplicaCount: '{"v1":"2","v2":"2"}'
+  storageMinimalAvailablePercentage: 10
+  storageReservedPercentageForDefaultDisk: 0
+  upgradeChecker: false
+  allowCollectingLonghornUsageMetrics: false
