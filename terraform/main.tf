@@ -32,6 +32,7 @@ resource "proxmox_download_file" "ubuntu_2404" {
   file_name          = "noble-server-cloudimg-amd64.qcow2"
   checksum           = "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94"
   checksum_algorithm = "sha256"
+  overwrite          = false
 }
 
 resource "proxmox_virtual_environment_vm" "k3s" {
@@ -54,7 +55,7 @@ resource "proxmox_virtual_environment_vm" "k3s" {
   }
 
   memory {
-    dedicated = 4096
+    dedicated = 6144
   }
 
   disk {
