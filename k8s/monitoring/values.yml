@@ -1,0 +1,53 @@
+fullnameOverride: kps
+
+kubeScheduler:
+  endpoints: &k3s_nodes
+  - 10.10.20.11
+  - 10.10.20.12
+  - 10.10.20.13
+
+kubeControllerManager:
+  endpoints: *k3s_nodes
+
+kubeProxy:
+  endpoints: *k3s_nodes
+
+kubeEtcd:
+  endpoints: *k3s_nodes
+
+prometheus:
+  prometheusSpec:
+    retention: 15d
+    retentionSize: "8GiB"
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          storageClassName: longhorn
+          resources:
+            requests:
+              storage: "10Gi"
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+
+grafana:
+  admin:
+    existingSecret: "grafana-admin"
+  persistence:
+    storageClassName: longhorn
+    enabled: true
+    size: "1Gi"
+
+alertmanager:
+  alertmanagerSpec:
+    storage:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          storageClassName: longhorn
+          resources:
+            requests:
+              storage: "1Gi"
+
