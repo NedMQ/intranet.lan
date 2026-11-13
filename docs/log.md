@@ -513,3 +513,73 @@ Short entries: what was done, what broke, how it was fixed.
   - A values file should only hold what differs from the defaults, never image tags, or upgrades keep the old images.
   - Links to `master`, `latest` or `current` aren't pinned; the tool's own output for the pinned version is.
   - Disks can be grown later but hardly ever shrunk: start small.
+
+## 2026-11-11
+
+- k3s VMs raised from 4 to 6 GB RAM: about 52% used before Prometheus, which alone needs 1-1.5 GB. Budget per
+  host (16 GB): Proxmox ~2-5 GB, k3s VM 6 GB, a planned DC/mail VM ~4 GB, leaving headroom. Terraform in-place change,
+  one VM at a time with `-target` and `kubectl drain`/`uncordon` around each reboot. Afterwards 23-40%.
+- Terraform hung on every refresh: `proxmox_download_file` (default `overwrite = true`) has Proxmox check the image
+  URL each run, and cloud-images.ubuntu.com was unreachable from the home connection. DNS worked (checked against
+  1.1.1.1), but even a direct connection to the IP timed out. `mtr` showed the path leaving the ISP fine (BALT-IX,
+  handed to Cloudflare) and the packets dropping inside Cloudflare's network in front of Canonical; via mobile data it
+  worked. Fixed with `overwrite = false` (the image is already on all nodes), applied once with `-refresh=false` since
+  the refresh itself hung. Side findings: double NAT at home, and the ISP side confirms CGNAT.
+- Monitoring prep: k3s binds controller-manager (10257), scheduler (10259), kube-proxy (10249) and etcd metrics
+  (2381) to 127.0.0.1 (`ss -tlnp`), so Prometheus can't reach them. The k3s settings moved from `extra_server_args`
+  to `server_config_yaml` (written to /etc/rancher/k3s/config.yaml, one setting per line), adding `bind-address` /
+  `metrics-bind-address` 0.0.0.0 and `etcd-expose-metrics`. Rolled out one node at a time with `--limit`.
+- CoreDNS scaled to 2 replicas (it was a single point of failure for in-cluster DNS). It stayed at 1/2: two nodes
+  were still cordoned from the RAM upgrade, and CoreDNS's topology spread constraint keeps replicas on different
+  nodes. `kubectl uncordon` fixed it. The scale survived the k3s restarts; to be rechecked after k3s upgrades, when
+  k3s ships a new CoreDNS manifest.
+- kube-prometheus-stack 93.2.0 (release `kps`, namespace `monitoring`, `fullnameOverride: kps`), values in
+  k8s/monitoring/values.yml:
+  - `endpoints` with the three node IPs for controller-manager, scheduler, proxy and etcd (in k3s they run inside
+    the k3s process, so the chart's pod selectors find nothing); one YAML anchor for the list
+  - Prometheus: 15d retention, `retentionSize` 8 GiB on a 10 Gi Longhorn PVC; `*SelectorNilUsesHelmValues: false` so
+    ServiceMonitors from other releases are picked up
+  - Grafana: admin login from a hand-made Secret (created via `read -rs`, never in git), 1 Gi PVC; Alertmanager 1 Gi
+  - Grafana is a subchart pulled from an OCI registry (ghcr.io/grafana-community); its defaults read with
+    `helm show values oci://...`
+- All Prometheus targets UP, including the k3s control plane and etcd. The install warns that v1 Endpoints is
+  deprecated (the chart's manual endpoint lists); harmless for now.
+- Longhorn ServiceMonitor enabled (helm upgrade, same `--version`): all three targets down with "connection refused".
+  Narrowed down step by step:
+  - port-forward to 9500 refused: the manager binds only to its pod IP (`Listening on 10.42.0.46:9500`), not
+    localhost, so that test was misleading
+  - curl to the `longhorn-backend` service from a throwaway pod: refused too, while the Longhorn UI worked
+  - `/proc/net/tcp` in the manager pod: 9500 in LISTEN on the pod IP, so the process was fine
+  - cause: Longhorn's own NetworkPolicy on the manager (created by the chart, `restrictInternalTraffic: true` by
+    default) only allows Longhorn components
+- Known limitation: kube-proxy and etcd metrics are plain HTTP without authentication and reachable from VLAN 20.
+  An ACL between the VLANs is needed once VLAN 30 has clients.
+- Lessons:
+  - Size the VMs before a heavy install: `kubectl top nodes` first.
+  - `drain` has a second half: a forgotten `uncordon` silently leaves a node out of scheduling.
+  - A hanging tool can be waiting on the network; Terraform only prints the warnings when it finishes or is stopped.
+  - `mtr` shows where a path breaks; here it was neither my network nor my ISP.
+  - k3s overrides upstream defaults: check what's actually listening with `ss` rather than trusting the docs.
+  - Pin the chart version before reading its defaults, not just when installing.
+  - In YAML, `<<:` merges mappings; for a list, use the alias directly as the value.
+  - "Connection refused" with a live listener means something in between rejects the traffic.
+
+## 2026-11-12
+
+- Prometheus allowed through Longhorn's manager NetworkPolicy via `networkPolicies.metricsScrapeSources` in the
+  Longhorn values, rather than disabling the policy: the manager's port 9500 also serves Longhorn's API, which has no
+  authentication. One entry with both a `namespaceSelector` (`kubernetes.io/metadata.name: monitoring`) and a
+  `podSelector` (`prometheus: kps-prometheus`), so only that Prometheus gets in. Longhorn target 3/3 up.
+- Grafana dashboard for Longhorn: tried a community dashboard (16888), switched to Longhorn's own example dashboard
+  (17626). Provisioned from git as a ConfigMap labelled `grafana_dashboard: "1"`, which Grafana's sidecar loads
+  automatically:
+  - exported as classic JSON (Settings → JSON Model), not Grafana's new v2 resource format
+  - `"id": null`, so Grafana assigns its own; the `uid` identifies the dashboard, and the hand-imported copy with the
+    same uid was deleted
+  - fixed an upstream bug: the read IOPS panel was titled "Write IOPS"
+- k8s/monitoring/README.md: install, Secret creation, k3s prerequisites, dashboards as ConfigMaps, Longhorn policy.
+- Lessons:
+  - In a NetworkPolicy peer, `namespaceSelector` and `podSelector` in one list item mean AND; as two items, OR.
+  - A typo in a label selector (`metadata-name`) fails silently: it just matches nothing.
+  - Keep a security control and add the one exception you need, rather than switching the control off.
+  - Grafana UI changes live in Grafana's database; dashboards in git survive a reinstall.
