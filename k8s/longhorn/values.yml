@@ -8,3 +8,16 @@ defaultSettings:
   storageReservedPercentageForDefaultDisk: 0
   upgradeChecker: false
   allowCollectingLonghornUsageMetrics: false
+
+metrics:
+  serviceMonitor:
+    enabled: true
+
+networkPolicies:
+  metricsScrapeSources:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          prometheus: kps-prometheus
