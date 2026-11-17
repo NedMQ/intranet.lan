@@ -1,0 +1,17 @@
+snmp_server:
+  groups:
+    - group: monitoring
+      version: v3
+      version_option: priv
+      acl_v4: "SNMP_IN"
+  users:
+    - version: v3
+      username: prometheus
+      group: monitoring
+      authentication:
+        algorithm: sha
+        password: "{{ vault_snmp_auth_password }}"
+      encryption:
+        priv: aes
+        priv_option: "128"
+        password: "{{ vault_snmp_crypt_password }}"

@@ -49,3 +49,25 @@ vty_acls:
               any: true
             log:
               set: true
+
+# IOS stores standard ACL host entries in hash order; listed as shown in show run
+snmp_acls:
+  - afi: ipv4
+    acls:
+      - name: SNMP_IN
+        acl_type: standard
+        aces:
+          - grant: permit
+            source:
+              host: 10.10.20.12
+          - grant: permit
+            source:
+              host: 10.10.20.13
+          - grant: permit
+            source:
+              host: 10.10.20.11
+          - grant: deny
+            source:
+              any: true
+            log:
+              set: true

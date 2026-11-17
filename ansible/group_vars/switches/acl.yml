@@ -15,3 +15,28 @@ vty_acls:
               any: true
             log:
               set: true
+
+snmp_acls:
+  - afi: ipv4
+    acls:
+      - name: SNMP_IN
+        acl_type: standard
+        aces:
+          - grant: permit
+            sequence: 10
+            source:
+              host: 10.10.20.11
+          - grant: permit
+            sequence: 20
+            source:
+              host: 10.10.20.12
+          - grant: permit
+            sequence: 30
+            source:
+              host: 10.10.20.13
+          - grant: deny
+            sequence: 40
+            source:
+              any: true
+            log:
+              set: true
