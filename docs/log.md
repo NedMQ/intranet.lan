@@ -583,3 +583,50 @@ Short entries: what was done, what broke, how it was fixed.
   - A typo in a label selector (`metadata-name`) fails silently: it just matches nothing.
   - Keep a security control and add the one exception you need, rather than switching the control off.
   - Grafana UI changes live in Grafana's database; dashboards in git survive a reinstall.
+
+## 2026-11-14
+
+- k3s-2's higher memory usage comes from Prometheus (1.3 GB, the cluster's largest pod) running there. Normal for a
+  single Prometheus instance.
+- Found while checking: all Longhorn CSI controllers (attacher, provisioner, resizer, snapshotter), the global
+  managers and the UI were on k3s-3. The drains during the RAM upgrade left only one node schedulable at a time, and
+  the pods' anti-affinity is only "preferred", so nothing moved back. Losing k3s-3 would have stopped every volume
+  attach/detach until rescheduling. Fixed with `kubectl rollout restart` on those Deployments; now spread over all
+  three nodes.
+- Lessons:
+  - The scheduler places a pod once; after drains, check where things ended up and rebalance.
+  - RESTARTS counts all containers in a pod: 50 on a 5-container pod is ~10 node reboots, not a crash loop.
+
+## 2026-11-16
+
+- SNMPv3 on all four Cisco devices via playbooks/snmp.yml, for the snmp_exporter (Prometheus) to poll:
+  - dedicated read-only user `prometheus` in group `monitoring`, security level `priv` (authPriv): SHA
+    authentication, AES-128 encryption, two separate passwords in the network vault. No write view, no traps: there
+    is no trap receiver, and polling plus Prometheus alerts covers it.
+  - standard ACL SNMP_IN on the group: only the three k3s nodes (pods leave the cluster NATed to the node IP), then
+    `deny any log`. Standard, because an SNMP ACL only filters the source.
+- Idempotency issues:
+  - IOS 15.7 stores standard ACL host entries in its own hashed order, and `show run` has no sequence numbers, so
+    the second run failed ("Cannot update existing sequence"). The routers' data is listed in the order IOS stores it
+    (with a comment); the switches use sequence numbers, as with VTY_IN.
+  - SNMPv3 users don't appear in `show run`, and IOS only stores keys derived from the passwords, so the module
+    resends the user every run. Split into a group task (idempotent) and a user task that only runs when
+    `show snmp user` doesn't list it yet, or when forced with `-e snmp_force_user=true` (password rotation).
+  - ansible-core 2.19 requires conditions to evaluate to a real boolean; `-e key=value` gives a string, so the force
+    variable needs `| bool`.
+- Saving: save.yml only saves when `show run` and `show startup` differ, so a new or rotated SNMP user on its own
+  would never be saved (it isn't in either). The user task notifies a handler that saves with `save_when: always`,
+  so a user change is always written to NVRAM. ACL and group are covered by save.yml as usual. Saved and backed up.
+- The module marks its password parameters as secret, so `-v` output shows them as `********`.
+- Tests from k3s-1 with `snmpget`/`snmpwalk`: all four devices answer (sysName, sysDescr shows the k9 crypto images);
+  a wrong password gives an authentication failure; a query from the laptop (not in SNMP_IN) times out, with 6 hits
+  on the deny line (one request plus net-snmp's 5 retries). snmp tools removed from k3s-1 again; querying is the
+  exporter's job.
+- Known limitation: these IOS versions only offer HMAC-SHA1 for SNMPv3 authentication (SHA-2 arrived in IOS-XE 17).
+- Lessons:
+  - Traps need a receiver; polling doesn't. Decide on traps by asking whether polling could miss the event.
+  - The device's storage format decides the data: ordering and sequence numbers can differ per platform.
+  - Not everything a module configures is visible in `show run`; check with the matching `show` command and make
+    the task conditional.
+  - What `show run` doesn't show, a diff-based save doesn't see either: save explicitly when it changes.
+  - Negative tests prove the security: wrong credentials and a wrong source must both fail, and differently.
