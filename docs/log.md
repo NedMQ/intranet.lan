@@ -630,3 +630,34 @@ Short entries: what was done, what broke, how it was fixed.
     the task conditional.
   - What `show run` doesn't show, a diff-based save doesn't see either: save explicitly when it changes.
   - Negative tests prove the security: wrong credentials and a wrong source must both fail, and differently.
+
+## 2026-11-17
+
+- snmp_exporter: prometheus-snmp-exporter chart 9.21.1 (release `snmp`, namespace `monitoring`), values in
+  k8s/monitoring/snmp/values.yml:
+  - credentials: the chart's `config:` only holds the `auths` block (SNMPv3 authPriv, user `prometheus`, SHA/AES)
+    with `${SNMP_AUTH_PASSWORD}`/`${SNMP_PRIV_PASSWORD}` placeholders; the passwords are in a hand-made Secret
+    (`snmp-exporter-auth`), passed in with `envFrom` and expanded by `--config.expand-environment-variables`. The
+    structure is in git, the passwords aren't.
+  - `config:` replaces the exporter's built-in config, modules included, so a second `--config.file` loads the
+    built-in default as well; the exporter merges both. Checked the resulting args with `helm template` first.
+  - one ServiceMonitor per device (r1, r2, sw1, sw2 → their loopbacks), module `if_mib`. No network changes needed:
+    the exporter's queries leave the cluster NATed to the node IPs, which SNMP_IN allows.
+- Caught before installing: the auth's username didn't match the device user, `--config-file` instead of
+  `--config.file`, and `name` at the wrong indentation under `envFrom`/`secretRef`.
+- Tests: the exporter's `/snmp?target=...&module=if_mib&auth=...` URL via port-forward returns the interface
+  metrics; all four targets UP in Prometheus.
+- Grafana: "SNMP Stats" dashboard (grafana.com 11169) for if_mib, provisioned as a ConfigMap. Shows per-port traffic,
+  e.g. the trunks to pve1/pve2 and Po1 at 2 Gb/s (both LACP members). The scrape's Kubernetes labels (pod,
+  container, service, ...) hidden from the table with an "Organize fields" transformation.
+- Grafana via port-forward failed with SSL_ERROR_RX_RECORD_TOO_LONG: the browser had autocompleted `https://` on a
+  plain-HTTP port.
+- To do: interface descriptions on the node ports, Po1 and p2p links (Ansible), so the dashboard's Alias column says
+  what each port is.
+- Lessons:
+  - Keep a secret's structure in git and only the values in a Secret: environment-variable expansion makes that
+    possible.
+  - A chart's `config:` usually replaces the defaults; load them alongside explicitly.
+  - `helm template` shows exactly what a chart will run, args included, before anything is installed.
+  - Kubernetes object names are lowercase with hyphens; Secret keys used with `envFrom` become variable names.
+  - SSL_ERROR_RX_RECORD_TOO_LONG means HTTPS was spoken to a plain-HTTP port.
