@@ -95,6 +95,7 @@ To add or update one:
 
 Current dashboards:
 - `longhorn.yml`: Longhorn Example v1.4.0 (grafana.com ID 17626), with the read IOPS panel's title corrected.
+- `snmp.yml`: SNMP stats (grafana.com ID 11169), with the Kubernetes labels hidden.
 
 ## Longhorn metrics
 
@@ -102,6 +103,30 @@ Longhorn's ServiceMonitor is enabled in `k8s/longhorn/values.yml`. Longhorn's ow
 (port 9500, which also serves its unauthenticated API) only allows Longhorn components. Prometheus is added through
 `networkPolicies.metricsScrapeSources`: one entry with both a `namespaceSelector` (`monitoring`) and a
 `podSelector` (`prometheus: kps-prometheus`), so only that Prometheus is allowed.
+
+## SNMP exporter
+
+prometheus-snmp-exporter (chart 9.21.1, release `snmp`) polls the four Cisco devices over SNMPv3. The SNMPv3
+passwords come from a Secret created by hand:
+
+```bash
+read -rs SNMP_AUTH; echo
+read -rs SNMP_PRIV; echo
+kubectl create secret generic snmp-exporter-auth -n monitoring \
+  --from-literal=SNMP_AUTH_PASSWORD="$SNMP_AUTH" \
+  --from-literal=SNMP_PRIV_PASSWORD="$SNMP_PRIV"
+unset SNMP_AUTH SNMP_PRIV
+
+helm install snmp prometheus-community/prometheus-snmp-exporter -n monitoring --version 9.21.1 \
+  --values k8s/monitoring/snmp/values.yml
+```
+
+The device side (user, group, source ACL) is `ansible/playbooks/snmp.yml`. To test a single device:
+
+```bash
+kubectl -n monitoring port-forward svc/snmp-prometheus-snmp-exporter 9116:9116
+# http://localhost:9116/snmp?target=10.255.255.12&module=if_mib&auth=network_v3_authpriv
+```
 
 ## Upgrade
 

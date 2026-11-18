@@ -1,0 +1,36 @@
+config: |-
+  auths:
+    network_v3_authpriv:
+      version: 3
+      username: prometheus
+      security_level: authPriv
+      password: ${SNMP_AUTH_PASSWORD}
+      auth_protocol: SHA
+      priv_protocol: AES
+      priv_password: ${SNMP_PRIV_PASSWORD}
+
+serviceMonitor:
+  enabled: true
+  auth:
+    - network_v3_authpriv
+  params:
+    - name: r1
+      target: 10.255.255.1
+    - name: r2
+      target: 10.255.255.2
+    - name: sw1
+      target: 10.255.255.11
+    - name: sw2
+      target: 10.255.255.12
+
+extraArgs:
+  - --config.file=/etc/snmp_exporter/snmp.yml
+  - --config.expand-environment-variables
+
+envFrom:
+  - secretRef:
+      name: snmp-exporter-auth
+
+resources:
+  requests:
+    memory: 50Mi
