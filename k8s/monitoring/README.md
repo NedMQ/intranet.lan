@@ -128,6 +128,20 @@ kubectl -n monitoring port-forward svc/snmp-prometheus-snmp-exporter 9116:9116
 # http://localhost:9116/snmp?target=10.255.255.12&module=if_mib&auth=network_v3_authpriv
 ```
 
+## Alerting
+
+Alertmanager sends to Discord. The webhook URL is a Secret created by hand:
+
+```bash
+read -rs DISCORD_URL; echo
+kubectl create secret generic alertmanager-discord -n monitoring --from-literal=webhook-url="$DISCORD_URL"
+unset DISCORD_URL
+```
+
+The config in `values.yml` is based on the chart's default `alertmanager.config` (inhibit rules, routes); the
+always-firing Watchdog alert goes to the `null` receiver. To test the chain without breaking anything, apply a
+PrometheusRule with `expr: vector(1)` and `for: 1m`, then delete it.
+
 ## Upgrade
 
 ```bash
