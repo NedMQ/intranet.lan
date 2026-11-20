@@ -661,3 +661,26 @@ Short entries: what was done, what broke, how it was fixed.
   - `helm template` shows exactly what a chart will run, args included, before anything is installed.
   - Kubernetes object names are lowercase with hyphens; Secret keys used with `envFrom` become variable names.
   - SSL_ERROR_RX_RECORD_TOO_LONG means HTTPS was spoken to a plain-HTTP port.
+
+## 2026-11-19
+
+- Alerting: Alertmanager had no real receiver. kube-prometheus-stack's default config sends everything to a `null`
+  receiver, so alerts fired but reached no one. Now a Discord receiver in `alertmanager.config` in
+  k8s/monitoring/values.yml:
+  - copied the chart's default config as the base (inhibit rules, routes), changed the default receiver to Discord,
+    kept `null` for the always-firing Watchdog alert
+  - webhook URL in a hand-made Secret (`alertmanager-discord`), listed in `alertmanagerSpec.secrets`; the operator
+    mounts it as a file, and the receiver reads it via `webhook_url_file`. The URL never appears in git.
+  - `send_resolved: true` set explicitly (the Discord default), for the all-clear messages
+- Tests:
+  - a fake alert via Alertmanager's API (`/api/v2/alerts`) reached Discord: Secret, receiver and webhook work
+  - Watchdog visible in Alertmanager: Prometheus delivers alerts
+  - a test PrometheusRule (`expr: vector(1)`, `for: 1m`) went pending → firing → Discord, then removed
+  - scaling kube-state-metrics to 0 fired nothing: with no pod, the target disappears instead of going down, so
+    `up == 0` rules never match
+- Lessons:
+  - A monitoring stack without a receiver only looks like alerting.
+  - "Absent" isn't "down": a target that vanishes produces no `up` series at all.
+  - Test a chain in layers, so a failure points to one link.
+  - A chart's defaults file belongs to that chart only; sub-components deployed by an operator are configured
+    elsewhere.
