@@ -684,3 +684,36 @@ Short entries: what was done, what broke, how it was fixed.
   - Test a chain in layers, so a failure points to one link.
   - A chart's defaults file belongs to that chart only; sub-components deployed by an operator are configured
     elsewhere.
+
+## 2026-11-21
+
+- Backup design: config already lives in git, so what needs backing up is data and state: Grafana and
+  Alertmanager volumes, the etcd state, and later the DCs. Decisions:
+  - Longhorn volumes and etcd snapshots to S3 offsite (Backblaze B2), PBS later for whole-VM backups of the DCs
+  - Prometheus excluded: 15 days of metrics are low-value, and its 10 Gi volume would quickly exceed B2's free 10 GB
+- B2: EU region (eu-central-003), private bucket, application key restricted to that bucket and the `longhorn/`
+  prefix (prefix with the slash, otherwise `longhorn-anything` would match too), no expiry.
+- Longhorn backup target: since 1.8 a BackupTarget object; the `default` one is set via `defaultBackupStore` in
+  k8s/longhorn/values.yml (`s3://<bucket>@eu-central-003/longhorn/`). Credentials in a hand-made Secret
+  (`b2-longhorn-backup`: access key, secret key and the B2 endpoint as `AWS_ENDPOINTS`). The docs' ConfigMap method
+  wasn't used: with a Helm install, the chart owns that ConfigMap.
+- Volumes join the backup by label, not by name (`pvc-...` names change when a volume is recreated):
+  `recurring-job.longhorn.io/source: enabled` + `recurring-job-group.longhorn.io/backup-daily: enabled` on the PVCs.
+  - Grafana: `persistence.extraPvcLabels` in the kps values; Helm updates the existing PVC
+  - Alertmanager: `volumeClaimTemplate.metadata.labels`, which only applies to new PVCs, so the two existing ones
+    were labelled with `kubectl label`
+- Alertmanager raised to 2 replicas with `podAntiAffinity: hard`, so they never share a node (one replica was a
+  single point of failure for alert delivery). Changed through the kps values, since the operator owns the
+  StatefulSet and would revert a `kubectl scale`.
+- RecurringJob `backup-daily` (k8s/longhorn/backups.yml): `task: backup`, group `backup-daily`, count-based
+  retention keeping 7, cron `8 21 * * *`. The CronJob has no time zone set, so it runs in the nodes' UTC: 23:08
+  local in winter, an hour later during summer time.
+- Manual backup of the Grafana volume landed in B2. Restore test: restored into a new volume with a new PV/PVC
+  ("use previous PVC" left off, which would have collided with the live PVC), mounted in a busybox pod: grafana.db
+  present with the backup's timestamp, owner 472 (Grafana's user) preserved. Test pod, PVC and volume removed.
+- To do: verify the first scheduled run (three volumes in B2, not Prometheus); etcd snapshots to the same bucket.
+- Lessons:
+  - Back up what can't be rebuilt from git; for everything else, the repo is the backup.
+  - A backup only counts after a restore test.
+  - Select by labels, not generated names.
+  - One owner per setting: Helm values for Helm-managed objects, the custom resource for operator-managed ones.

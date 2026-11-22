@@ -40,3 +40,4 @@
 | 6 GB RAM per k3s VM | Room for the monitoring stack next to k3s, etcd and Longhorn, while leaving space on each 16 GB host for a further VM. |
 | kube-prometheus-stack via Helm, everything internal (port-forward only) | One chart for Prometheus, Grafana, Alertmanager and the exporters; Grafana and the Longhorn UI have no exposure until an authenticated ingress exists. |
 | Longhorn's manager NetworkPolicy kept, Prometheus allowed explicitly | Port 9500 also serves Longhorn's unauthenticated API; only Longhorn components and the one Prometheus instance may reach it. |
+| Backups: Longhorn and etcd to S3 (Backblaze B2, EU), Prometheus excluded; PBS later for the DCs | Offsite copy of what git can't rebuild; metrics are low-value and too big for the free tier; whole-VM backups only for pets. |
