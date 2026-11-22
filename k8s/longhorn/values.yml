@@ -21,3 +21,7 @@ networkPolicies:
       podSelector:
         matchLabels:
           prometheus: kps-prometheus
+
+defaultBackupStore:
+  backupTarget: "s3://intranet-lab-backups-4f9a2c@eu-central-003/longhorn/"
+  backupTargetCredentialSecret: b2-longhorn-backup
