@@ -717,3 +717,43 @@ Short entries: what was done, what broke, how it was fixed.
   - A backup only counts after a restore test.
   - Select by labels, not generated names.
   - One owner per setting: Helm values for Helm-managed objects, the custom resource for operator-managed ones.
+
+## 2026-11-22
+
+- First scheduled run of `backup-daily` (21:08 UTC / 23:08 local): backups of the Grafana and both Alertmanager
+  volumes in B2, none of Prometheus, so the label-based group selection works.
+
+## 2026-11-23
+
+- B2 hit its daily cap for Class C (list) calls: 2,515 of 2,500 free. Cause: Longhorn polls the backup store every
+  300 s by default, listing the backup volumes and their backups, which adds up to ~2,500 calls a day. Polling only
+  serves to notice backups written by something else, and this cluster is the only writer, so
+  `defaultBackupStore.pollInterval: 3600` in the Longhorn values.
+
+## 2026-11-24
+
+- etcd snapshots to B2 via k3s's `etcd-s3` settings in `server_config_yaml`, with a second B2 key restricted to
+  the `etcd/` prefix (credentials in the k3s_cluster vault):
+  - endpoint as host name only; k3s adds HTTPS itself (unlike Longhorn's `AWS_ENDPOINTS`, which takes the full URL)
+  - bucket, region and folder as separate settings (the `s3://bucket@region/path` form is Longhorn's notation)
+  - daily at 21:38 UTC (`38 21 * * *`), half an hour after the Longhorn job
+  - retention: `etcd-snapshot-retention: 7` counts per node (local disk); `etcd-s3-retention: 21` counts across the
+    whole bucket, so 3 nodes × 7 days
+- Rolled out one node at a time. `k3s etcd-snapshot save` uploaded fine, but `list` failed with "not entitled"
+  (B2's access denied): a prefix-restricted key may only list with a prefix that starts with its own (`etcd/`), and
+  with `etcd-s3-folder: etcd` k3s listed with `etcd`. Fixed with `etcd-s3-folder: etcd/`: k3s uses the value as
+  given for listing, and still writes single-slash object names. Commented in the config, since pruning old
+  snapshots depends on listing too.
+- Alert for overdue backups: `longhorn_volume_last_backup_at` is a Unix timestamp (0 = never backed up).
+  PrometheusRule `LonghornBackupOverdue` (k8s/monitoring/alerts.yml): more than 26 h since the last backup, for 30
+  minutes, severity warning, with the PVC and the actual age in the message. Prometheus's volume is excluded by its
+  `pvc` label rather than by `> 0`, which would also hide a volume whose first backup never happened. Tested with a
+  60-second threshold: three alerts (Grafana, both Alertmanagers), arriving as one grouped Discord message;
+  threshold restored.
+- Lessons:
+  - Free tiers also count API calls; the provider's usage page shows what a tool really does.
+  - Settings with similar names can differ in format and scope: check each one, not the pattern.
+  - "Not entitled" means authenticated but not permitted; a prefix-restricted key limits listing as well as writing.
+  - Test read and write paths separately: here the save worked and only the list failed.
+  - Alert on the age of the last success, not only on failure events: that also catches a job that stopped running.
+  - A label selector belongs in the PromQL expression, not in the rule object's metadata.
