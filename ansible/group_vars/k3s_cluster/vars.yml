@@ -19,3 +19,14 @@ server_config_yaml: |
   kube-proxy-arg:
     - "metrics-bind-address=0.0.0.0"
   etcd-expose-metrics: true
+  etcd-s3: true
+  etcd-s3-endpoint: "s3.eu-central-003.backblazeb2.com"
+  etcd-s3-access-key: "{{ vault_s3_key_id }}"
+  etcd-s3-secret-key: "{{ vault_s3_app_key }}"
+  etcd-s3-bucket-lookup-type: path
+  etcd-s3-region: eu-central-003
+  etcd-s3-bucket: intranet-lab-backups-4f9a2c
+  etcd-s3-folder: etcd/ # trailing slash needed: k3s uses it verbatim as the list prefix, which must match the B2 key's prefix
+  etcd-snapshot-schedule-cron: "38 21 * * *"
+  etcd-snapshot-retention: 7
+  etcd-s3-retention: 21
