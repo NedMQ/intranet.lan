@@ -1,0 +1,20 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: longhorn-alerts
+  namespace: monitoring
+  labels:
+    app: kube-prometheus-stack
+spec:
+  groups:
+    - name: longhorn-backups
+      rules:
+        - alert: LonghornBackupOverdue
+          expr: |
+            (time()-longhorn_volume_last_backup_at{pvc!~"prometheus-.*"})>(26*3600)
+          for: 30m
+          annotations:
+            summary: Longhorn backup overdue
+            description: No backup of {{ $labels.pvc_namespace }}/{{ $labels.pvc }} for {{ $value | humanizeDuration }}
+          labels:
+            severity: warning

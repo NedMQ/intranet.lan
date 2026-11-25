@@ -141,6 +141,7 @@ unset DISCORD_URL
 The config in `values.yml` is based on the chart's default `alertmanager.config` (inhibit rules, routes); the
 always-firing Watchdog alert goes to the `null` receiver. To test the chain without breaking anything, apply a
 PrometheusRule with `expr: vector(1)` and `for: 1m`, then delete it.
+Custom alert rules are in `alerts.yml` (PrometheusRule, applied with `kubectl apply -f`)
 
 ## Upgrade
 
