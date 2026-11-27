@@ -757,3 +757,69 @@ Short entries: what was done, what broke, how it was fixed.
   - Test read and write paths separately: here the save worked and only the list failed.
   - Alert on the age of the last success, not only on failure events: that also catches a job that stopped running.
   - A label selector belongs in the PromQL expression, not in the rule object's metadata.
+
+## 2026-11-25
+
+- Longhorn alert rules from Longhorn's own example added to k8s/monitoring/alerts.yml as a second group: volume
+  degraded/faulted, node and disk storage, node down, CPU pressure. Cleaned up: values rounded with `humanize`,
+  the descriptive `issue:` labels dropped, the volume space threshold raised to 95%.
+- Failure analysis: pve1 and pve2 both hang off SW1, so losing SW1 isolates two of three nodes: etcd loses quorum,
+  and Prometheus (one replica) may be among the unreachable pods, so no alert would be raised at all. A third
+  Alertmanager replica wouldn't help. Known limitation; fix planned: a second NIC per node, cross-connected
+  (active-backup bonds), plus an external dead man's switch.
+- Interface alerts for the Cisco devices (Po1 members, p2p links, WAN, node ports) are still worth adding before
+  the second NICs: they catch lost redundancy (a Po1 member, R1's WAN), where nothing else fails visibly.
+- Failover test: k3s-3 stopped in Proxmox at 00:50 (API VIP on k3s-1; VIP failover already tested 2026-11-04).
+  - Timeline in Discord: `LonghornNodeDown` 00:56 (6 min); `KubeAggregatedAPIDown` 00:58 (metrics-server was on
+    k3s-3; resolved 01:08 once it was rescheduled); `TargetDown` for node-exporter, kubelet, control plane, etcd and
+    Longhorn 01:01–01:02; `KubeNodeNotReady`/`KubeNodeUnreachable`/`etcdMembersDown` 01:11.
+  - Some alerts arrived later than their `for:` because a group that has already notified waits `group_interval`
+    (5 min) before sending new alerts. About 60 alerts for one failed node: many default rules report the same
+    failure from different angles. Inhibit rules keyed on `KubeNodeUnreachable` would cut that down (later).
+  - The API kept working on 2/3 etcd members. In-cluster DNS kept working on the remaining CoreDNS replica
+    (`nslookup kubernetes.default.svc.cluster.local`; busybox's nslookup doesn't apply search domains, so the short
+    name gives NXDOMAIN), so the second CoreDNS replica did its job.
+  - Longhorn: all four volumes healthy again on k3s-1/k3s-2 by 01:38.
+  - k3s-3 started at 01:40; most alerts resolved 01:41–01:42. `LonghornNodeDown` briefly resolved → fired →
+    resolved: a short race between the two Alertmanager replicas while the alert changed state (both peers present
+    in the cluster), harmless.
+  - `rollout restart` per namespace afterwards to spread the Deployments again (CSI controllers and global
+    managers now one per node, CoreDNS on two nodes).
+- `LonghornVolumeActualSpaceUsedWarning` fired for Prometheus at 96%, but `kubelet_volume_stats_used_bytes` showed
+  the filesystem inside at ~59%. Longhorn's "actual size" counts snapshot data and blocks freed but never trimmed,
+  and Prometheus rewrites its data constantly. A rebuilt replica copies those blocks too. Removed the rule
+  (`KubePersistentVolumeFillingUp` and `LonghornDiskStorageWarning` cover the real risks).
+- Finding after the test: k3s-1 now carries Prometheus, Grafana, alertmanager-0 and the operator. If k3s-1 failed,
+  Prometheus (a StatefulSet with a Longhorn volume) would stay stuck until the node returned, since Kubernetes
+  doesn't recreate StatefulSet pods on a node it can't confirm as dead, and Longhorn's default is to do nothing.
+- Lessons:
+  - Test the node that matters most, not just one: what runs where decides what a failure takes down.
+  - A monitoring stack can't report its own failure.
+  - Default alert rules are noisy during a real failure; grouping and inhibition decide how readable it is.
+  - Longhorn's "actual size" isn't the filesystem's fill level; measure the filesystem from the kubelet.
+  - DaemonSet pods stay with their node; Deployments need rebalancing after every failure, not only after drains.
+
+## 2026-11-26
+
+- Longhorn: `nodeDownPodDeletionPolicy: delete-both-statefulset-and-deployment-pod` (a string value, not a map), so
+  pods with Longhorn volumes on a down node are force-deleted and StatefulSets like Prometheus can restart
+  elsewhere. Verified with `kubectl get settings.longhorn.io node-down-pod-deletion-policy`.
+- Dead man's switch: the always-firing Watchdog alert now pings healthchecks.io (EU-based, free tier) once a
+  minute, and healthchecks.io alerts through its own Discord integration if the pings stop:
+  - check with a 5-minute period and 5-minute grace
+  - ping URL in a hand-made Secret (`alertmanager-watchdog`), mounted via `alertmanagerSpec.secrets`, read with
+    `url_file` in a webhook receiver `DeadmansSwitch` (`send_resolved: false`)
+  - Watchdog route with its own timing (`group_wait: 0s`, `group_interval: 1m`, `repeat_interval: 1m`); without
+    it, the route would inherit the 12 h `repeat_interval`
+- One ping per minute with two Alertmanager replicas; only the very first was duplicated, right after the `helm
+  upgrade` restarted both pods with empty notification logs.
+- Test: Watchdog route set to `null` → healthchecks.io alerted on Discord after ~10 minutes, without the cluster
+  involved; route restored, check back up.
+- Planned shutdowns would trigger it too: pause the check first (it resumes by itself with the next ping). Shutdown
+  playbook designed (pause via the healthchecks.io API from localhost, shut down the k3s VMs, wait for SSH to go
+  away, shut down the Proxmox nodes as a new inventory group), not built yet.
+- Lessons:
+  - Only something outside the cluster can tell you the whole cluster is gone.
+  - HA Alertmanager deduplicates through a shared notification log; right after a restart or a state change, an
+    occasional duplicate is expected.
+  - Settings with fixed options take the option as a plain string.

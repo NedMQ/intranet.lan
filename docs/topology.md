@@ -41,3 +41,5 @@
 | kube-prometheus-stack via Helm, everything internal (port-forward only) | One chart for Prometheus, Grafana, Alertmanager and the exporters; Grafana and the Longhorn UI have no exposure until an authenticated ingress exists. |
 | Longhorn's manager NetworkPolicy kept, Prometheus allowed explicitly | Port 9500 also serves Longhorn's unauthenticated API; only Longhorn components and the one Prometheus instance may reach it. |
 | Backups: Longhorn and etcd to S3 (Backblaze B2, EU), Prometheus excluded; PBS later for the DCs | Offsite copy of what git can't rebuild; metrics are low-value and too big for the free tier; whole-VM backups only for pets. |
+| External dead man's switch (healthchecks.io) for the Watchdog alert | The monitoring stack can't report its own failure; only something outside the lab notices when everything is down. |
+| Longhorn force-deletes pods on a down node | Otherwise StatefulSets with Longhorn volumes (Prometheus, Alertmanager) stay stuck until the node returns, and alerting can go blind exactly when it's needed. |
