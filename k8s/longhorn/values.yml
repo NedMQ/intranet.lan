@@ -8,6 +8,7 @@ defaultSettings:
   storageReservedPercentageForDefaultDisk: 0
   upgradeChecker: false
   allowCollectingLonghornUsageMetrics: false
+  nodeDownPodDeletionPolicy: delete-both-statefulset-and-deployment-pod
 
 metrics:
   serviceMonitor:
