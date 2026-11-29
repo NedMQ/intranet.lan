@@ -823,3 +823,40 @@ Short entries: what was done, what broke, how it was fixed.
   - HA Alertmanager deduplicates through a shared notification log; right after a restart or a state change, an
     occasional duplicate is expected.
   - Settings with fixed options take the option as a plain string.
+
+## 2026-11-28
+
+- Created an SSH key for Ansible on the Proxmox nodes (`~/.ssh/intranet-pve`) and copied it to pve1–3
+- Added a `proxmox` group to `ansible/inventory.yml` (pve1–3) with its own vars in
+  `group_vars/proxmox/vars.yml`: root, the new key, `ansible_python_interpreter: /usr/bin/python3`
+  - Lesson: hosts go under the group's `hosts:`; `children:` is only for nested groups
+  - Lesson: setting the interpreter explicitly removes the discovery warning on `ansible -m ping`
+- Grafana came up twice: the new pod hung on Multi-Attach because the old one still held the RWO
+  volume; cleared once the old pod was gone
+  - Lesson: RWO volumes allow one node at a time, so a replacement pod waits until the old
+    attachment is released
+- Started `ansible/playbooks/shutdown.yml`
+
+## 2026-11-29
+
+- Finished `ansible/playbooks/shutdown.yml`, four plays in order:
+  1. shut down the k3s VMs (`community.general.shutdown`)
+  2. on localhost, wait until port 22 on each VM is closed (`wait_for`, `state: stopped`)
+  3. pause the healthchecks.io check over its API (`uri` POST, key and UUID in the vault)
+  4. shut down the Proxmox nodes
+  - The pause comes after the VMs are down, because the check resumes on the next ping: paused
+    earlier, the next Watchdog ping would undo it
+  - It comes before the Proxmox nodes: a failed play is visible in the playbook output, and the dead
+    man's switch stays for unplanned outages only
+  - Lesson: `community.general.shutdown` has no `timeout` option; `vars_files` is plural, and a value
+    starting with `{{` has to be quoted as a whole
+  - Lesson: the check's UUID is the one in the hc-ping.com URL; pausing needs a read-write API key
+  - Tested: all VMs and nodes went down from one command, the check showed paused, no alert; after
+    power-on the first Watchdog ping resumed it
+- Added `k8s/longhorn/filesystem-trim.yml`: weekly `filesystem-trim` RecurringJob, Sundays 21:58 UTC,
+  groups `default` and `backup-daily`
+  - Manual trim of the Prometheus volume: actual size 10 GB → 6.86 GB
+  - Lesson: the `default` group only applies to volumes with no recurring-job labels, so the labelled
+    volumes (Grafana, Alertmanager) need their group on the job too
+  - Lesson: trim only frees blocks in the live data; blocks held by snapshots stay used
+  - Lesson: cron's third field is day of month, the fifth is day of week
