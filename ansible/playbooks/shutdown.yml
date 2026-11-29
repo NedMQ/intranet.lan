@@ -1,0 +1,44 @@
+- name: Shut down the k3s VMs
+  hosts: k3s_cluster
+  gather_facts: false
+  become: true
+
+  tasks:
+  - name: Send shutdown command
+    community.general.shutdown:
+
+- name: Wait until the VMs are off
+  hosts: localhost
+  gather_facts: false
+
+  tasks:
+  - name: Wait for port 22 to close
+    ansible.builtin.wait_for:
+      port: 22
+      host: "{{ hostvars[item].ansible_host }}"
+      state: stopped
+      timeout: 300
+    loop: "{{ groups['k3s_cluster'] }}"
+
+- name: Pause the dead man's switch
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+  - "{{ playbook_dir }}/../group_vars/k3s_cluster/vault.yml"
+
+  tasks:
+  - name: POST pause to the API
+    ansible.builtin.uri:
+      url: "https://healthchecks.io/api/v3/checks/{{watchdog_api_uuid}}/pause"
+      method: POST
+      headers:
+        X-Api-Key: "{{ watchdog_api_key }}"
+
+- name: Shut down the Proxmox nodes
+  hosts: proxmox
+  gather_facts: false
+  become: true
+
+  tasks:
+  - name: Send shutdown command
+    community.general.shutdown:
