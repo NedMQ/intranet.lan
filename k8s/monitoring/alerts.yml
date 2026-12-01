@@ -1,12 +1,24 @@
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
-  name: longhorn-alerts
+  name: alerts
   namespace: monitoring
   labels:
     app: kube-prometheus-stack
 spec:
   groups:
+    - name: snmp-alerts
+      rules:
+      - alert: InterfaceNotUp
+        expr: |
+          ifAdminStatus == 1 and ifOperStatus != 1
+        for: 5m
+        annotations:
+          summary: Interface status changed from up
+          description: Interface {{ $labels.ifName }} ({{ $labels.ifAlias }}) on {{ $labels.target }} has stopped working
+        labels:
+          severity: critical
+
     - name: longhorn-backups
       rules:
       - alert: LonghornBackupOverdue
