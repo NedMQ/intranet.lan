@@ -1,0 +1,9 @@
+- name: Clean up interfaces
+  gather_facts: false
+  hosts: network
+
+  tasks:
+  - name: Add descriptions and disable unused ports
+    cisco.ios.ios_interfaces:
+      config: "{{ interfaces + (unused_ports | default([])) }}"
+      state: merged

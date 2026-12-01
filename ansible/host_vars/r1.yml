@@ -50,3 +50,12 @@ delete_static_routes:
       - dest: 10.10.10.0/24
         next_hops:
           - forward_router_address: 10.255.0.2
+
+interfaces:
+  - name: GigabitEthernet0/0
+    description: WAN-HOME-ROUTER
+  - name: GigabitEthernet0/1
+    description: P2P-SW1-G1/0/24
+  - name: Loopback0
+    description: MGMT-LOOPBACK
+
