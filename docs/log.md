@@ -860,3 +860,39 @@ Short entries: what was done, what broke, how it was fixed.
     volumes (Grafana, Alertmanager) need their group on the job too
   - Lesson: trim only frees blocks in the live data; blocks held by snapshots stay used
   - Lesson: cron's third field is day of month, the fifth is day of week
+
+## 2026-11-30
+
+- Interface descriptions for all four devices with `cisco.ios.ios_interfaces` (`state: merged`), new
+  playbook `ansible/playbooks/interfaces.yml`; data per device in `host_vars` (`interfaces`, and on the
+  switches `unused_ports`)
+  - Naming: `ROLE-PEER-PORT`, e.g. `PO1-SW2-G1/0/21`, `TRUNK-PVE1`, `P2P-R1-G0/1`, `OSPF-TRANSIT-SW2`;
+    the Po1 members were renamed from `TRUNK-...` so an alert shows they are half of the port-channel
+  - SVIs (Vlan10/20/30/99) and Loopback0 got descriptions too
+  - Descriptions show up over SNMP as `ifAlias`, filling the Alias column on the SNMP dashboard
+  - Lesson: `ios_interfaces` has no interface ranges, every port is its own entry; `interface range`
+    via `ios_config` would never be idempotent, since IOS doesn't keep it in the running config
+  - Lesson: `merged`, never `overridden`, which would reset every interface not in the list
+  - Lesson: the routers have no `unused_ports`, so the task uses `interfaces + (unused_ports | default([]))`
+  - Lesson: `{ }` in YAML is a flow mapping, the same dict as block style on one line
+- Shut down unused ports: sw1 Gi1/0/3–19, 1/0/23; sw2 Gi1/0/2–20, 1/0/23; on both the uplinks
+  (Gi1/1/1–2, Te1/1/3–4), Vlan1 and the OOB port Gi0/0, all with description `UNUSED`
+  - Ran `--check -v` first and read the `commands` list per device, then backup, real run, `save.yml`;
+    a second run gave `changed=0`
+  - Management stays in-band; the console cable is the recovery path, so the OOB port isn't needed
+  - Lesson: Gi0/0 is the OOB port on the 3650 but the WAN port on the 1921, so never exclude by
+    `ifName` alone
+- Noticed Po1 carries almost everything on one member (162 vs 6.7 kB/s on sw1): EtherChannel picks
+  the link per flow with a hash, so a few large flows can land on the same member
+- New PrometheusRule group `snmp-alerts` with `InterfaceNotUp`: `ifAdminStatus == 1 and
+  ifOperStatus != 1` for 5m, critical, description with `ifName`, `ifAlias` and `target`
+  - Renamed the CR from `longhorn-alerts` to `alerts`, since it now holds more than Longhorn; deleted
+    the old CR so the Longhorn rules don't exist twice
+  - Tested: `no shutdown` by hand on an unused port → Discord alert after 5 minutes; re-running
+    `interfaces.yml` shut it again and the alert resolved, so the playbook also corrects drift
+  - Lesson: `ifAlias`, `ifName` and `ifDescr` aren't metrics in snmp_exporter's `if_mib`, only labels
+    on the other metrics; an interface without a description has no `ifAlias` label at all
+  - Lesson: changing a description changes the label set, so it starts a new series; Grafana showed
+    every port twice until the old series fell out of the time range
+  - Lesson: `ifOperStatus` has more states than up/down (e.g. 7 = lowerLayerDown), so the rule uses
+    `!= 1` and not `== 2`
