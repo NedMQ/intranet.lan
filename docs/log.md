@@ -896,3 +896,21 @@ Short entries: what was done, what broke, how it was fixed.
     every port twice until the old series fell out of the time range
   - Lesson: `ifOperStatus` has more states than up/down (e.g. 7 = lowerLayerDown), so the rule uses
     `!= 1` and not `== 2`
+
+## 2026-12-01
+
+- Dropped Uptime Kuma from the plan: Alertmanager plus the dead man's switch already cover alerting, and its
+  config lives in its own UI and SQLite, outside git. Service probes come in Phase 4 with blackbox_exporter
+  (probes as YAML, alerts through the same Alertmanager), once there are services to probe.
+- WAN description was set in two places (`group_vars/routers/interfaces.yml` and `host_vars/r1|r2.yml`); removed
+  it from host_vars, so `edge.yml` owns the WAN port and `interfaces.yml` the rest
+  - Lesson: one owner per setting, also within Ansible
+- Docs for Phase 3: main README (stack, failover tests, automation, rebuild order, limitations), Longhorn README
+  (settings, backups, recurring jobs, restore), monitoring README (Secrets, alerting, dead man's switch, alert
+  rules); `topology.md` rows for in-band management and the port hardening
+- Secrets stored in a password manager, readable without the laptop (checked from another device)
+- Before going public:
+  - gitleaks over the full history (82 commits) and the working folder: no leaks found
+  - commit author: one name and email, fine to be public
+  - only private addresses in the repo (lab ranges, home LAN, the ISP's CGNAT range)
+- Phase 3 done: tag `phase3-operations`, repo made public, GitHub secret scanning and push protection on
