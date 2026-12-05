@@ -1,5 +1,6 @@
 from netmiko import ConnectHandler
 import os
+import ipaddress
 
 name = "sw1"
 dev = {
@@ -17,10 +18,19 @@ def check_hsrp(name, groups):
     results = []
     expected = expected_hsrp[name]
     for hsrp in groups:
+        if hsrp["active"] == "local":
+            peer = hsrp["standby"]
+        else:
+            peer = hsrp["active"]
         if hsrp["state"] == expected:
             results.append(("OK", f"{name} {hsrp['interface']}: {hsrp['state']}"))
         else:
             results.append(("FAIL", f"{name} {hsrp['interface']}: {hsrp['state']}, expected {expected}"))
+        try:
+            ipaddress.ip_address(peer)
+            results.append(("OK", f"{name} {hsrp['interface']}: peer is {peer}"))
+        except ValueError:
+            results.append(("FAIL", f"{name} {hsrp['interface']}: BAD PEER! Return was {peer}"))
     return results
 
 with ConnectHandler(**dev) as conn:
