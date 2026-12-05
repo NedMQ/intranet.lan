@@ -16,3 +16,7 @@ backups/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Python
+.venv/
+__pycache__/
