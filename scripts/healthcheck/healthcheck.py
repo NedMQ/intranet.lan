@@ -16,6 +16,10 @@ expected_hsrp = {
 expected_ospf = {
     "sw1": ["10.255.255.1", "10.255.255.12"],
 }
+expected_lacp = {
+    "sw1": {"Po1": 2},
+    "sw2": {"Po1": 2},
+}
 def check_hsrp(name, groups):
     results = []
     if isinstance(groups, str):
@@ -56,10 +60,36 @@ def check_ospf(name, neighbors):
             results.append(("OK", f"{name} OSPF neighbor {neighbor_id}: FULL"))
     return results
 
+def check_lacp(name, portchannel):
+    results = []
+    if isinstance(portchannel, str):
+        results.append(("FAIL", f"{name} LACP: could not parse output"))
+        return results
+    found = {}
+    expected = expected_lacp[name]
+    for lacp in portchannel:
+        found[lacp["bundle_name"]] = lacp
+    for po, count in expected.items():
+        if po not in  found:
+            results.append(("FAIL", f"{name} missing port-channel {po}"))
+            continue
+        before = len(results)
+        if "U" not in found[po]["bundle_status"]:
+            results.append(("FAIL", f"{name} {po} is not in the up state. Current state {found[po]['bundle_status']}"))
+        if len(found[po]["member_interface"]) != count:
+            results.append(("FAIL", f"{name} {po} wrong member count {len(found[po]['member_interface'])}/{count}"))
+        for port, flag in zip(found[po]["member_interface"], found[po]["member_interface_status"]):
+            if flag != "P":
+                results.append(("FAIL", f"{name} {po} interface {port} is {flag}"))
+        if len(results) == before:
+            results.append(("OK", f"{name} {po} is {found[po]['bundle_status']}"))
+    return results
+
 with ConnectHandler(**dev) as conn:
     groups = conn.send_command("show standby brief", use_textfsm=True)
     neighbors = conn.send_command("show ip ospf neighbor", use_textfsm=True)
+    portchannel = conn.send_command("show etherchannel summary", use_textfsm=True)
 
-results = check_hsrp(name, groups) + check_ospf(name, neighbors)
+results = check_hsrp(name, groups) + check_ospf(name, neighbors) + check_lacp(name, portchannel)
 for status, message in results:
     print(status, message)
