@@ -1,32 +1,41 @@
 from netmiko import ConnectHandler
+from pathlib import Path
 import os
 import ipaddress
+import yaml
 
-name = "sw1"
-dev = {
-    "device_type": "cisco_ios",
-    "host": "10.255.255.11",
-    "username": os.environ["NET_USER"],
-    "password": os.environ["NET_PASS"],
-}
 expected_hsrp = {
     "sw1": "Active",
     "sw2": "Standby",
 }
 expected_ospf = {
     "sw1": ["10.255.255.1", "10.255.255.12"],
+    "sw2": ["10.255.255.2", "10.255.255.11"],
+    "r1": ["10.255.255.11"],
+    "r2": ["10.255.255.12"],
 }
 expected_lacp = {
     "sw1": {"Po1": 2},
     "sw2": {"Po1": 2},
 }
-def check_hsrp(name, groups):
+def load_devices():
+    inventory = Path(__file__).resolve().parents[2] / "ansible" / "inventory.yml"
+    with open(inventory) as f:
+        data = yaml.safe_load(f)
+    groups = data["all"]["children"]["network"]["children"]
+    devices = {}
+    for group in groups.values():
+        for host, hostvars in group["hosts"].items():
+            devices[host] = hostvars["ansible_host"]
+    return devices
+
+def check_hsrp(name, standby):
     results = []
-    if isinstance(groups, str):
+    if isinstance(standby, str):
         results.append(("FAIL", f"{name} HSRP: could not parse output"))
         return results
     expected = expected_hsrp[name]
-    for hsrp in groups:
+    for hsrp in standby:
         if hsrp["active"] == "local":
             peer = hsrp["standby"]
         else:
@@ -85,11 +94,24 @@ def check_lacp(name, portchannel):
             results.append(("OK", f"{name} {po} is {found[po]['bundle_status']}"))
     return results
 
-with ConnectHandler(**dev) as conn:
-    groups = conn.send_command("show standby brief", use_textfsm=True)
-    neighbors = conn.send_command("show ip ospf neighbor", use_textfsm=True)
-    portchannel = conn.send_command("show etherchannel summary", use_textfsm=True)
+all_results = []
+for name, host in load_devices().items():
+    dev = {
+        "device_type": "cisco_ios",
+        "host": host,
+        "username": os.environ["NET_USER"],
+        "password": os.environ["NET_PASS"],
+    }
+    with ConnectHandler(**dev) as conn:
+        if name in expected_hsrp:
+            standby = conn.send_command("show standby brief", use_textfsm=True)
+            all_results += check_hsrp(name, standby)
+        if name in expected_ospf:
+            neighbors = conn.send_command("show ip ospf neighbor", use_textfsm=True)
+            all_results += check_ospf(name, neighbors)
+        if name in expected_lacp:
+            portchannel = conn.send_command("show etherchannel summary", use_textfsm=True)
+            all_results += check_lacp(name, portchannel)
 
-results = check_hsrp(name, groups) + check_ospf(name, neighbors) + check_lacp(name, portchannel)
-for status, message in results:
+for status, message in all_results:
     print(status, message)
