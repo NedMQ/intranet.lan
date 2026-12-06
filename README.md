@@ -39,6 +39,7 @@ manifests; versions, values and all design decisions live in this repo.
 | Monitoring | kube-prometheus-stack 93.2 (Prometheus, Grafana, Alertmanager), snmp_exporter (SNMPv3 from the Cisco gear) |
 | Alerting | Alertmanager to Discord, external dead man's switch (healthchecks.io) |
 | Backups | Longhorn volumes and etcd snapshots to S3 (Backblaze B2, EU region) |
+| Scripting | Python 3 with Netmiko and TextFSM (network healthcheck) |
 
 ## Phases
 
@@ -86,10 +87,11 @@ Details for each test are in the [build log](docs/log.md).
 | Kubernetes Secrets (Grafana, SNMP, Discord, dead man's switch, B2) | By hand, commands in the component READMEs; values never in git |
 | B2 bucket and keys, healthchecks.io check | By hand |
 | Shutting the lab down | Ansible (`shutdown.yml`) |
+| Network health check (HSRP, OSPF, LACP, reachability) | Python script, `scripts/healthcheck/` |
 
 ## Usage
 
-Requirements on the control machine: Ansible (installed with pipx), Terraform, kubectl, Helm.
+Requirements on the control machine: Ansible (installed with pipx), Terraform, kubectl, Helm, Python 3 (for the healthcheck).
 
 ```bash
 # Ansible dependencies (paramiko<4 for the SHA-1 kex on the Cisco gear, netaddr for k3s-ansible)
@@ -116,6 +118,12 @@ To switch the whole lab off (pauses the dead man's switch so the shutdown doesn'
 cd ansible && ansible-playbook playbooks/shutdown.yml -J
 ```
 
+To check that the network is healthy and redundant (HSRP, OSPF, LACP), e.g. before and after a change(setup and credentials: see its [README](scripts/healthcheck/README.md)):
+
+```bash
+cd scripts/healthcheck && source .venv/bin/activate && python healthcheck.py
+```
+
 Secrets (vault password, `terraform.tfvars`, kubeconfig, Terraform state, the values of the hand-made Kubernetes
 Secrets) are never committed.
 
@@ -140,7 +148,7 @@ Secrets) are never committed.
 - [Cabling and device inventory](docs/cabling.md)
 - [Build log](docs/log.md)
 - Components: [MetalLB](k8s/metallb/README.md), [Longhorn](k8s/longhorn/README.md),
-  [Monitoring](k8s/monitoring/README.md)
+  [Monitoring](k8s/monitoring/README.md), [Network healthcheck](scripts/healthcheck/README.md)
 
 ## Repo layout
 
@@ -149,6 +157,7 @@ bootstrap/   hand-pasted minimal configs per device
 ansible/     inventory, group_vars, host_vars, playbooks, Python and collection requirements
 terraform/   Proxmox VMs and cloud image (bpg/proxmox)
 k8s/         kube-vip, MetalLB, Longhorn and monitoring: manifests and Helm values
+scripts/     Python tools, e.g. the network healthcheck (Netmiko)
 tools/       SSH client config for the legacy Cisco algorithms
 docs/        design, plans, cabling, build log
 ```

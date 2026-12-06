@@ -35,6 +35,9 @@ def check_hsrp(name, standby):
     if isinstance(standby, str):
         results.append(("FAIL", f"{name} HSRP: could not parse output"))
         return results
+    if not standby:
+        results.append(("FAIL", f"{name} HSRP: no groups found"))
+        return results
     expected = expected_hsrp[name]
     for hsrp in standby:
         if hsrp["active"] == "local":
@@ -96,12 +99,17 @@ def check_lacp(name, portchannel):
     return results
 
 all_results = []
+user = os.environ.get("NET_USER")
+password = os.environ.get("NET_PASS")
+if not user or not password:
+    print("Set NET_USER and NET_PASS first (export them)")
+    sys.exit(2)
 for name, host in load_devices().items():
     dev = {
         "device_type": "cisco_ios",
         "host": host,
-        "username": os.environ["NET_USER"],
-        "password": os.environ["NET_PASS"],
+        "username": user,
+        "password": password,
     }
     try:
         with ConnectHandler(**dev) as conn:
