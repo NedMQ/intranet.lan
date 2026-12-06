@@ -1,8 +1,9 @@
-from netmiko import ConnectHandler
+from netmiko import ConnectHandler, NetmikoTimeoutException, NetmikoAuthenticationException
 from pathlib import Path
 import os
 import ipaddress
 import yaml
+import sys
 
 expected_hsrp = {
     "sw1": "Active",
@@ -102,16 +103,27 @@ for name, host in load_devices().items():
         "username": os.environ["NET_USER"],
         "password": os.environ["NET_PASS"],
     }
-    with ConnectHandler(**dev) as conn:
-        if name in expected_hsrp:
-            standby = conn.send_command("show standby brief", use_textfsm=True)
-            all_results += check_hsrp(name, standby)
-        if name in expected_ospf:
-            neighbors = conn.send_command("show ip ospf neighbor", use_textfsm=True)
-            all_results += check_ospf(name, neighbors)
-        if name in expected_lacp:
-            portchannel = conn.send_command("show etherchannel summary", use_textfsm=True)
-            all_results += check_lacp(name, portchannel)
+    try:
+        with ConnectHandler(**dev) as conn:
+            if name in expected_hsrp:
+                standby = conn.send_command("show standby brief", use_textfsm=True)
+                all_results += check_hsrp(name, standby)
+            if name in expected_ospf:
+                neighbors = conn.send_command("show ip ospf neighbor", use_textfsm=True)
+                all_results += check_ospf(name, neighbors)
+            if name in expected_lacp:
+                portchannel = conn.send_command("show etherchannel summary", use_textfsm=True)
+                all_results += check_lacp(name, portchannel)
+    except(NetmikoTimeoutException, NetmikoAuthenticationException) as e:
+        all_results.append(("FAIL", f"{name}: connection failed ({type(e).__name__})"))
 
+failed = 0
 for status, message in all_results:
     print(status, message)
+    if status == "FAIL":
+        failed += 1
+
+print(len(all_results), "checks", len(all_results)-failed, "OK", failed, "FAILED")
+
+if failed > 0:
+    sys.exit(1)
