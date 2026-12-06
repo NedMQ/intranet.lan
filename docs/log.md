@@ -914,3 +914,25 @@ Short entries: what was done, what broke, how it was fixed.
   - commit author: one name and email, fine to be public
   - only private addresses in the repo (lab ranges, home LAN, the ISP's CGNAT range)
 - Phase 3 done: tag `phase3-operations`, repo made public, GitHub secret scanning and push protection on
+
+## 2026-12-05
+
+- Network healthcheck script (`scripts/healthcheck/`), Python with Netmiko and TextFSM, run from the laptop:
+  - checks against an expected state: HSRP state and peer (sw1 Active, sw2 Standby), OSPF neighbours per device
+    (FULL), Po1 (in use, 2 members, every member bundled), SSH reachability
+  - devices read from `ansible/inventory.yml`, credentials from `NET_USER`/`NET_PASS`; exit code 0 = healthy,
+    1 = a check failed, 2 = couldn't run
+  - own venv with `paramiko<4` pinned (SHA-1 key exchange on IOS 15.7 / IOS-XE 16.12)
+- Tested every FAIL branch, mostly with hand-written data fed into the check functions (OSPF neighbour in INIT,
+  missing neighbour, Po1 member D, wrong member count, no HSRP groups); for real: wrong password (all four FAIL,
+  summary still printed) and Vlan30 shut on sw2
+  - The Vlan30 test raised no Prometheus alert (`InterfaceNotUp` only watches admin-up interfaces), but the
+    healthcheck caught the lost HSRP peer (`unknown`)
+- Still open: `enabled: true` for the used interfaces in host_vars, so `interfaces.yml` also brings an
+  accidentally shut port back up
+- Lessons:
+  - Compare against what's expected, not against what was found: a missing neighbour or group isn't listed as down,
+    it just isn't there
+  - Keep the check logic separate from the connection, so it can be tested with made-up data
+  - Exit codes make a script usable by other tools; separate "unhealthy" from "couldn't run"
+  - `export`: a shell variable without it isn't passed to the programs the shell starts
